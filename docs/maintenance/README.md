@@ -20,4 +20,5 @@
 - lint 設定: `a3-lint.yaml`（実行前に、`rust` スキルを含むスキル置き場を `A3_SKILLS_ROOT` に設定する）
 - SDD 検証: `sdd/`（`a3-sdd sdd check`。実行前に、SDD owner skill の置き場を `A3_SDD_OWNER_SKILL_DISCOVERY_ROOT` に設定する。参照箇所は `sdd/dsl/core/sdd-owner-skill-discovery.sdd.yml`）
 - 契約対象回帰の実行定義: `tests/contract-subject-regression.yml`
+- 依存ポリシーと選定記録: [dependency-selection.md](dependency-selection.md)
 - コミット前ゲートとローカル導入: `.agents/skills/commit-gate/SKILL.md`、`.agents/skills/local-install/SKILL.md`
