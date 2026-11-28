@@ -320,6 +320,7 @@ test_maps:
         partition: valid-resolved-implementation-attribution-input
         guarantees:
           - unresolved-implementation-attribution-is-indeterminate
+          - resolved-attribution-coverage-is-reported
       - path: tests/contracts/logical_module_boundary_validation_integration_test/boundary_policy_input.rs
         symbol: logical_module_boundary_validation_integration_test::boundary_policy_input::should_public_resolved_attribution_path_module_is_indeterminate
         partition: valid-resolved-implementation-attribution-input
@@ -386,8 +387,8 @@ test_maps:
           - circular-cycle-reported
           - circular-violation-cycle-path-present
           - allowed-union-match-not-reported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_text_report_projects_circular_cycle_path
+      - path: tests/contracts/logical_module_boundary_validation_integration_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_integration_test::policy_evaluation::should_text_report_projects_circular_cycle_path
         guarantees:
           - circular-cycle-reported
           - circular-violation-cycle-path-present
@@ -1818,8 +1819,8 @@ test_maps:
         guarantees:
           - execution-failure-exit-code
           - execution-failure-writes-stderr-diagnostic
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/boundary_policy_input.rs
-        symbol: logical_module_boundary_validation_integration_test::boundary_policy_input::should_unsupported_boundary_policy_enum_is_rejected
+      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_invalid_boundary_policy_exits_with_three
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code

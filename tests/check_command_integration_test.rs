@@ -62,6 +62,7 @@ fn should_check_reports_forbidden_dependency_as_json_and_returns_one() {
     assert_eq!(report["violations"][0]["rule_id"], "forbidden-application");
     assert_eq!(report["violations"][0]["dependency_kind"], "import");
 
+    // Act
     let text_output = Command::new(env!("CARGO_BIN_EXE_a3-rust-cruiser"))
         .args([
             "check",
@@ -82,12 +83,15 @@ fn should_check_reports_forbidden_dependency_as_json_and_returns_one() {
         ])
         .output()
         .expect("binary should run");
+
+    // Assert
     assert_eq!(text_output.status.code(), Some(1));
     assert!(text_output.stderr.is_empty());
     let text = String::from_utf8(text_output.stdout).expect("text report is UTF-8");
     assert!(text.contains("decision: non-conformant"));
     assert!(text.contains("forbidden-application"));
 
+    // Act
     let excluded_output = Command::new(env!("CARGO_BIN_EXE_a3-rust-cruiser"))
         .args([
             "check",
@@ -110,6 +114,8 @@ fn should_check_reports_forbidden_dependency_as_json_and_returns_one() {
         ])
         .output()
         .expect("binary should run");
+
+    // Assert
     assert_eq!(excluded_output.status.code(), Some(0));
     let excluded_report: serde_json::Value =
         serde_json::from_slice(&excluded_output.stdout).expect("valid JSON report");

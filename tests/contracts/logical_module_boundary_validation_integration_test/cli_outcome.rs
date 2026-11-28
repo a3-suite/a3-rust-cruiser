@@ -504,3 +504,19 @@ fn should_missing_required_analysis_context_is_rejected() {
         assert_execution_failure(&output, "package, target, and target_triple are required");
     }
 }
+
+#[test]
+fn should_invalid_boundary_policy_exits_with_three() {
+    // Arrange
+    let fixture = TempFixture::new("cli-invalid-policy");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: required-dependency\n    kind: required\n    severity: error\n",
+    );
+
+    // Act
+    let output = run_check(&fixture, "json");
+
+    // Assert
+    assert_execution_failure(&output, "invalid boundary policy YAML");
+}

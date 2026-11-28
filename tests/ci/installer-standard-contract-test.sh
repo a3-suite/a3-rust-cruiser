@@ -4,6 +4,8 @@ set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 
+# contract_id: contract.installer.product-setup.consistency
+# integration_id: installer-product-setup-consistency
 installer_standard_contract() {
 python3 - "$repository_root" <<'PY'
 import json

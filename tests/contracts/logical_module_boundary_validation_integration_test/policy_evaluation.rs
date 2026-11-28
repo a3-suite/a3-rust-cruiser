@@ -143,3 +143,19 @@ fn should_circular_rule_is_independent_from_allowed_rules() {
     assert!(cycle_path.len() >= 3);
     assert_eq!(cycle_path.first(), cycle_path.last());
 }
+
+#[test]
+fn should_text_report_projects_circular_cycle_path() {
+    // Arrange
+    let fixture = circular_fixture("text-circular-report");
+
+    // Act
+    let output = run_check(&fixture, "text");
+    let payload = completed_text(&output, 1);
+
+    // Assert
+    assert!(payload.contains("violations:\n  - no-cycle circular"));
+    assert!(
+        payload.contains("cycle_path: crate::application -> crate::domain -> crate::application")
+    );
+}

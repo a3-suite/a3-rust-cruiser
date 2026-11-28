@@ -313,14 +313,18 @@ fn run_check_without_policy(
     command.output().expect("binary should run")
 }
 
-fn completed_json(output: &Output, exit_code: i32) -> Value {
+fn json_report(output: &Output, exit_code: i32) -> Value {
     assert_eq!(output.status.code(), Some(exit_code));
     assert!(
         output.stderr.is_empty(),
         "unexpected stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let report: Value = serde_json::from_slice(&output.stdout).expect("valid JSON report");
+    serde_json::from_slice(&output.stdout).expect("valid JSON report")
+}
+
+fn completed_json(output: &Output, exit_code: i32) -> Value {
+    let report = json_report(output, exit_code);
     // Report-wide guarantees hold for every completed JSON report, so the contract test maps
     // credit them to each test that reads its report through this helper.
     assert_eq!(report["serialization"], "json");

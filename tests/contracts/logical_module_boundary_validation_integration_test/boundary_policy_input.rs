@@ -137,6 +137,16 @@ fn should_public_resolved_attribution_is_indeterminate_when_unresolved() {
         report["normalized_sdd_coverage"]["unresolved_modules"][0]["module_id"],
         "crate"
     );
+    let unresolved = &report["normalized_sdd_coverage"]["unresolved_modules"][0];
+    assert_eq!(
+        unresolved["observed_file_paths"],
+        serde_json::json!(["src/main.rs"])
+    );
+    assert!(
+        unresolved["reason"]
+            .as_str()
+            .is_some_and(|reason| !reason.is_empty())
+    );
 }
 
 #[test]

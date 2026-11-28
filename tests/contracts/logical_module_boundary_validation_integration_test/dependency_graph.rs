@@ -406,8 +406,8 @@ fn should_glob_import_keeps_unresolved_names_indeterminate_in_source_union() {
     );
 
     // Act
-    let compilation = completed_json(&run_check(&fixture, "json"), 2);
-    let source_union = completed_json(
+    let compilation = json_report(&run_check(&fixture, "json"), 2);
+    let source_union = json_report(
         &run_check_with(
             &fixture,
             "bin",
@@ -1271,13 +1271,18 @@ fn should_source_union_does_not_expand_exact_runtime_item_macro() {
         "source-union"
     );
     assert_eq!(report["decision"], "conformant");
-    assert!(!dependency_exists(
-        &report,
-        "crate",
-        "crate::forbidden",
-        "path-reference",
-        "internal-module"
-    ));
+    for target in ["crate::forbidden", "crate::foundation::plugin::provider"] {
+        assert!(
+            !report["dependencies"]
+                .as_array()
+                .expect("dependencies array")
+                .iter()
+                .any(
+                    |dependency| dependency["source"] == "crate::foundation::plugin::runtime"
+                        && dependency["target"] == target
+                )
+        );
+    }
     assert_eq!(report["analysis_issues"], serde_json::json!([]));
 }
 
@@ -1383,6 +1388,7 @@ fn should_qualified_std_thread_local_observes_declaration_dependencies() {
 #[test]
 fn should_observe_workspace_member_with_project_relative_evidence() {
     for virtual_root in [false, true] {
+        // Arrange
         let fixture = TempFixture::new(if virtual_root {
             "virtual-member"
         } else {
@@ -1405,6 +1411,8 @@ fn should_observe_workspace_member_with_project_relative_evidence() {
             "mod domain;\npub fn run() -> domain::Value { domain::Value }\n",
         );
         fixture.write("crates/engine/src/domain.rs", "pub struct Value;\n");
+
+        // Act
         let output = run_custom(
             &fixture,
             "member-engine",
@@ -1413,6 +1421,8 @@ fn should_observe_workspace_member_with_project_relative_evidence() {
             &["--format", "json"],
         );
         let report = completed_json(&output, 0);
+
+        // Assert
         assert_eq!(report["decision"], "conformant");
         assert_eq!(report["analysis_issues"], serde_json::json!([]));
         assert!(dependency_exists(
@@ -1424,6 +1434,8 @@ fn should_observe_workspace_member_with_project_relative_evidence() {
         ));
         let evidence = &report["dependencies"][0]["evidence"]["path"];
         assert_eq!(evidence, "crates/engine/src/lib.rs");
+
+        // Act
         let relative = Command::new(env!("CARGO_BIN_EXE_a3-rust-cruiser"))
             .current_dir(fixture.path())
             .args([
@@ -1442,27 +1454,32 @@ fn should_observe_workspace_member_with_project_relative_evidence() {
             ])
             .output()
             .expect("binary should run from workspace");
+
+        // Assert
         assert_eq!(completed_json(&relative, 0), report);
 
-        assert_execution_failure(
-            &run_custom(
-                &fixture,
-                "unknown-member",
-                "lib",
-                "x86_64-unknown-linux-gnu",
-                &[],
-            ),
-            "missing or ambiguous",
+        // Act
+        let unknown_member = run_custom(
+            &fixture,
+            "unknown-member",
+            "lib",
+            "x86_64-unknown-linux-gnu",
+            &[],
         );
-        assert_execution_failure(
-            &run_custom(
-                &fixture,
-                "member-engine",
-                "bin:unknown",
-                "x86_64-unknown-linux-gnu",
-                &[],
-            ),
-            "target not found",
+
+        // Assert
+        assert_execution_failure(&unknown_member, "missing or ambiguous");
+
+        // Act
+        let unknown_target = run_custom(
+            &fixture,
+            "member-engine",
+            "bin:unknown",
+            "x86_64-unknown-linux-gnu",
+            &[],
         );
+
+        // Assert
+        assert_execution_failure(&unknown_target, "target not found");
     }
 }

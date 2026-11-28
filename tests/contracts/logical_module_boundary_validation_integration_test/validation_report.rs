@@ -141,22 +141,6 @@ fn should_public_resolved_attribution_report_schema_three() {
 }
 
 #[test]
-fn should_text_report_projects_circular_cycle_path() {
-    // Arrange
-    let fixture = circular_fixture("text-circular-report");
-
-    // Act
-    let output = run_check(&fixture, "text");
-    let payload = completed_text(&output, 1);
-
-    // Assert
-    assert!(payload.contains("violations:\n  - no-cycle circular"));
-    assert!(
-        payload.contains("cycle_path: crate::application -> crate::domain -> crate::application")
-    );
-}
-
-#[test]
 fn should_unresolved_candidate_outside_the_policy_is_conformant() {
     // Arrange
     let fixture = TempFixture::new("unresolved-policy-none");

@@ -86,6 +86,8 @@ grep -Fx '    target: x86_64-unknown-linux-gnu' "$ci_root/platform-manifest.yml"
 grep -Fx '    target: aarch64-apple-darwin' "$ci_root/platform-manifest.yml" >/dev/null
 grep -Fx '    target: x86_64-pc-windows-msvc' "$ci_root/platform-manifest.yml" >/dev/null
 
+# contract_id: contract.ci.quality-gate.binding
+# integration_id: ci-quality-gate-binding
 quality_gate_contract() {
   grep -F -x '  pull_request: null' "$workflow_root/quality-gate.yml" >/dev/null
   python3 - "$workflow_root/quality-gate.yml" <<'PY'
@@ -103,6 +105,8 @@ PY
   grep -F 'ci-quality-summary@' "$workflow_root/quality-gate.yml" >/dev/null
 }
 
+# contract_id: contract.ci.release-request.binding
+# integration_id: ci-release-request-binding
 release_request_contract() {
   grep -F -x '  push:' "$workflow_root/release-request-tag.yml" >/dev/null
   grep -F -x '    tags:' "$workflow_root/release-request-tag.yml" >/dev/null
@@ -119,6 +123,8 @@ release_request_contract() {
   fi
 }
 
+# contract_id: contract.ci.release-publication.binding
+# integration_id: ci-release-publication-binding
 release_publication_contract() {
   grep -F -x '  workflow_run:' "$workflow_root/release-publication-caller.yml" >/dev/null
   grep -F "a3-suite/a3-ci-github/.github/workflows/ci-release-publication.yml@$lock_source" "$workflow_root/release-publication-caller.yml" >/dev/null
