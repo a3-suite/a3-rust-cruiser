@@ -22,4 +22,6 @@
 - 3 platform の CLI archive、target-specific installer、Unix共有wrapper: `.ci/platform-manifest.yml`、`.ci/installer/assembly.json`、`.ci/installer/manifests/`
 - 利用者向け導入手順: `README.md`（オンライン導入、非公開リポジトリ向け）、`docs/operations/setup-release.md`（事前取得した入力のオフライン導入）
 
+ライセンスファイルは追加せずに公開する（2026-11-28 の判断）。
+
 Release authority、build、assembly、publish、remote readback は provider reusable workflow と固定 SHA Action が所有する。consumer 側の CI 設定と検証範囲は `.ci/README.md` を参照する。
