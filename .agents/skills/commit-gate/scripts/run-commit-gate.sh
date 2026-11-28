@@ -6,7 +6,8 @@ usage() {
   cat <<'EOF'
 Usage: .agents/skills/commit-gate/scripts/run-commit-gate.sh [--help]
 
-Validate the staged snapshot and install it only when the CLI can change.
+Validate the staged snapshot and install it when the CLI can change
+or a merge keeps the HEAD tree.
 
 Exit codes:
   0  commit allowed
@@ -75,9 +76,18 @@ staged_tree="$(git -C "$repo_root" write-tree)" || {
   echo "Failed to capture the staged tree" >&2
   exit 2
 }
+merge_keeps_head_tree="false"
 if [[ "$staged_tree" == "$head_tree" ]]; then
-  echo "No staged changes; commit gate stopped" >&2
-  exit 2
+  # rev-parse --verify MERGE_HEAD は同名の branch や tag にも一致するため、状態ファイルを確認する。
+  merge_head_path="$(git -C "$repo_root" rev-parse --path-format=absolute --git-path MERGE_HEAD)" || {
+    echo "Failed to resolve the merge state path" >&2
+    exit 2
+  }
+  if [[ ! -f "$merge_head_path" ]]; then
+    echo "No staged changes; commit gate stopped" >&2
+    exit 2
+  fi
+  merge_keeps_head_tree="true"
 fi
 
 temporary_root="$(mktemp -d "${TMPDIR:-/tmp}/a3-rust-cruiser-commit-gate.XXXXXX")" || {
@@ -104,7 +114,8 @@ if [[ ! -f "$local_install" ]]; then
   exit 2
 fi
 
-install_required="false"
+# tree を変えないマージは変更パスが無く経路を選べないため、安全側の導入で確認する。
+install_required="$merge_keeps_head_tree"
 if ! git -C "$repo_root" diff-tree --no-commit-id --name-only --no-renames -z -r "$head_tree" "$staged_tree" > "$changed_paths"; then
   echo "Failed to classify the staged tree" >&2
   exit 2
