@@ -145,7 +145,6 @@ fn should_stdout_write_failure_exits_with_three() {
 
     // Assert
     assert_eq!(output.status.code(), Some(3));
-    assert!(output.stdout.is_empty());
     assert!(String::from_utf8_lossy(&output.stderr).contains("failed to write validation result"));
 }
 

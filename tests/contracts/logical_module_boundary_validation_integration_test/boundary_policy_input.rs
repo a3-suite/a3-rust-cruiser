@@ -39,6 +39,11 @@ fn should_public_resolved_implementation_attribution_is_accepted() {
         serde_json::json!(["crate"])
     );
     assert_eq!(
+        report["normalized_sdd_coverage"]["unresolved_modules"],
+        serde_json::json!([])
+    );
+    assert_provenance_artifacts(&report);
+    assert_eq!(
         report["analysis_context"]["include"],
         serde_json::json!(["crate"])
     );
@@ -79,6 +84,7 @@ fn should_public_resolved_attribution_accept_multiple_scopes_and_artifacts() {
     // Assert
     assert_eq!(report["decision"], "conformant");
     assert_eq!(artifacts.len(), 5);
+    assert_provenance_artifacts(&report);
     assert_eq!(
         report["normalized_sdd_coverage"]["covered_modules"],
         serde_json::json!(["crate", "crate::provider"])
@@ -405,6 +411,7 @@ fn should_malformed_resolved_attribution_report_its_path() {
         "resolved-implementation-attribution.sdd.yml",
         "not: [valid\n",
     );
+    fixture.write("Cargo.toml", "not valid TOML = [\n");
 
     // Act
     let output = run_resolved_attribution_check(&fixture, &[]);
@@ -481,5 +488,16 @@ fn should_invalid_boundary_policy_rules_are_rejected() {
             String::from_utf8_lossy(&output.stderr)
                 .contains(path.to_str().expect("policy path is UTF-8"))
         );
+    }
+}
+
+fn assert_provenance_artifacts(report: &Value) {
+    let artifacts = report["normalized_sdd_coverage"]["source_provenance"]["artifacts"]
+        .as_array()
+        .expect("provenance artifacts array");
+    assert!(!artifacts.is_empty());
+    for artifact in artifacts {
+        assert!(artifact["dsl_name"].is_string());
+        assert!(artifact["artifact_identity"]["axes"].is_object());
     }
 }

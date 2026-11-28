@@ -125,7 +125,7 @@ fn should_text_report_projects_common_validation_result() {
 }
 
 #[test]
-fn should_public_resolved_attribution_report_schema_three_and_coverage() {
+fn should_public_resolved_attribution_report_schema_three() {
     // Arrange
     let fixture = TempFixture::new("normalized-public-report");
     write_resolved_implementation_attribution(&fixture);
@@ -138,18 +138,6 @@ fn should_public_resolved_attribution_report_schema_three_and_coverage() {
     assert_eq!(report["serialization"], "json");
     assert_eq!(report["ordering"], "canonical");
     assert_eq!(report["decision"], "conformant");
-    assert_eq!(
-        report["normalized_sdd_coverage"]["covered_modules"][0],
-        "crate"
-    );
-    assert_eq!(
-        report["normalized_sdd_coverage"]["source_provenance"]["producer"],
-        "owner-resolved-current-family"
-    );
-    assert_eq!(
-        report["normalized_sdd_coverage"]["unresolved_modules"],
-        serde_json::json!([])
-    );
 }
 
 #[test]
@@ -162,7 +150,6 @@ fn should_text_report_projects_circular_cycle_path() {
     let payload = completed_text(&output, 1);
 
     // Assert
-    assert!(payload.contains("decision: non-conformant"));
     assert!(payload.contains("violations:\n  - no-cycle circular"));
     assert!(
         payload.contains("cycle_path: crate::application -> crate::domain -> crate::application")

@@ -330,7 +330,23 @@ fn completed_json(output: &Output, exit_code: i32) -> Value {
         report["analysis_context"]["analysis_profile"].as_str(),
         Some("compilation" | "source-union")
     ));
-    assert!(report["dependencies"].is_array());
+    for field in ["package", "compilation_target", "target_triple"] {
+        assert!(report["analysis_context"][field].is_string());
+    }
+    for field in ["features", "cfg"] {
+        assert!(report["analysis_context"][field].is_array());
+    }
+    for dependency in report["dependencies"]
+        .as_array()
+        .expect("dependencies array")
+    {
+        for field in ["source", "target", "kind", "target_scope"] {
+            assert!(dependency[field].is_string());
+        }
+        assert!(dependency["evidence"]["path"].is_string());
+        assert!(dependency["evidence"]["line"].is_u64());
+        assert!(dependency["evidence"]["column"].is_u64());
+    }
     assert!(report["violations"].is_array());
     assert!(report["analysis_issues"].is_array());
     report

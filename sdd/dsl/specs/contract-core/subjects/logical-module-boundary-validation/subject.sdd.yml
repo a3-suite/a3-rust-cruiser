@@ -54,6 +54,16 @@ contracts:
       - id: excluded-scopes-present
         boundary: boundary.cli-result
         statement: 結果が、明示的な除外条件により解析対象外となった範囲 excluded_scopes を持つ。
+      - id: source-union-cfg-branches-observed
+        applies_to:
+          - source-union-request-present
+        boundary: boundary.cli-result
+        statement: 選択した module から選択した target が参照できる依存先への依存は、どの cfg 分岐に書かれていても dependencies にある。
+      - id: source-union-expansion-only-dependency-excluded
+        applies_to:
+          - source-union-request-present
+        boundary: boundary.cli-result
+        statement: macro または attribute の展開だけが生成する依存は dependencies に無い。
   - id: contract.logical-module-boundary.boundary-policy-input
     summary: CLIが受け取るBoundaryPolicy YAMLはrules配列をrootとし、各ruleは必須のid、kind、severityと、 任意のfrom、to、modules、dependency_kinds配列を持つ。kindはforbidden、allowed、circular、 severityはerror、warning、dependency_kindsはimport、re-export、path-referenceだけを受理する。 任意配列の省略は空配列として扱う。forbiddenとallowedは空でないfromとtoだけを使用し、 circularは空でないmodulesだけを使用する。patternは空でない`::`区切りのsegment列とし、 各segmentにはliteral、`*`、`**`だけを受理する。未定義field、未対応enum、重複または kebab-caseでないid、kind別field制約またはpattern文法に反するruleは解析開始前の入力失敗として扱う。 CLIはBoundaryPolicy YAMLまたはsdd-designs owner contractが定義する resolved-implementation-attribution version 1一時出力のいずれか一つを受け取り、入力源を相互排他的に扱う。 owner出力は公開CLIから変換なしで受理し、そのshape、provenance、cardinality、帰属選択規則はowner contractに従う。 不正なowner出力はRust dependency観測を開始する前に入力失敗として扱う。 consumerはownerが解決済みのfile帰属、component dependency、scope dependencyを使用し、owner DSL、field binding、 exactまたはdeepest directory規則、親directoryからの暗黙継承を再解釈または再計算しない。 未観測fileの余剰entryは許可し、Rust module ID、covered module、unresolved moduleはconsumerが導出する。 package、compilation target、target triple、features、cfg、analysis profile、include、excludeは公開CLIのconsumer-owned AnalysisContextとして独立に受理する。consumerは同じcheck内の一回のRust dependency観測から、 全選択moduleの全source fileをexact pathでfile帰属へ結合し、全fileが同じowner tupleへ解決したmoduleだけをcoveredとする。 file帰属の欠落、source fileなし、一つのmodule内でowner tupleが競合する場合、または未解決依存候補・解析context未解決の解析問題が観測されていないmoduleをsourceとする場合はunresolved coverageとして導出する。 解決済みmoduleは同一component、同scope別component、cross-scopeの順に component dependencyまたはscope dependencyへ照合し、許可されないsource componentとtarget componentの組ごとに、 各componentのcovered module IDをfromとtoに持つforbidden ruleを現在policyとして導出する。観測済み依存の違反と解析問題の影響は、この現在policyで評価する。scope dependencyのcontract_refsはcontract_idを持ち、 traceabilityだけに用いて依存許可条件にしない。 帰属またはcoverageがunresolvedならconformantへ縮退させずindeterminate、禁止edgeを確定できればnon-conformantとする。 owner一時出力は`--resolved-implementation-attribution`から既存loader、evaluator、reportへ渡し、owner DSLを再解釈せず、version 1入力をversion 2へ暗黙変換しない。
     input_kind:
@@ -61,9 +71,9 @@ contracts:
       name: check
     inputs:
       - name: boundary_policy
-        meaning: CLIが`--policy`で読むBoundaryPolicy YAMLの内容
+        meaning: CLIが`--policy`で読むBoundaryPolicy YAMLの内容。受理条件に反する内容には、未定義field、未対応enum、rule idのkebab-case違反と重複、kind別field制約の違反、pattern文法違反がある
       - name: resolved_implementation_attribution
-        meaning: CLIが`--resolved-implementation-attribution`で読むowner一時出力の内容
+        meaning: CLIが`--resolved-implementation-attribution`で読むowner一時出力の内容。受理条件に反する内容には、不正な形式、未知のversionかname、不正なprovenance、旧consumer envelope field、必須のdependency collectionの欠落がある
       - name: policy_source_options
         meaning: CLIが同じ呼出しで受け取るpolicy入力源のoption
       - name: rust_project
@@ -72,17 +82,13 @@ contracts:
       - id: valid-boundary-policy-input
         summary: '`--policy` だけを指定し、その BoundaryPolicy YAML が、summary の受理条件を満たす（任意配列を省略した場合を含む）。ほかの option と解析対象は受理され、結果を標準出力へ書ける'
       - id: invalid-boundary-policy-input
-        summary: '`--policy` だけを指定し、その BoundaryPolicy YAML が、summary の受理条件に反する。未定義 field、未対応 enum、rule id の kebab-case 違反と重複、forbidden・allowed の from と to の欠落または modules の指定、circular の modules の欠落または from・to の指定、pattern 文法違反を含む'
+        summary: '`--policy` だけを指定し、その BoundaryPolicy YAML が、summary の受理条件に反する'
       - id: valid-resolved-implementation-attribution-input
-        summary: '`--resolved-implementation-attribution` だけを指定し、その入力が owner contract に適合する version 1 の出力で、帰属を解決でき、許可されない依存辺が無い。ほかの option と解析対象は受理され、結果を標準出力へ書ける'
+        summary: '`--resolved-implementation-attribution` だけを指定し、その入力が owner contract に適合する version 1 の出力である。ほかの option と解析対象は受理され、結果を標準出力へ書ける'
       - id: invalid-resolved-implementation-attribution-input
-        summary: '`--resolved-implementation-attribution` だけを指定し、その入力が、不正な形式、未知の version か name、不正な provenance、旧 consumer envelope field、必須の dependency collection の欠落のいずれかに当たる'
+        summary: '`--resolved-implementation-attribution` だけを指定し、その入力が owner contract に適合しないか、version 1 の出力でない'
       - id: conflicting-policy-source-options
         summary: '`--policy` と `--resolved-implementation-attribution` を同時に指定する'
-      - id: unresolved-implementation-attribution
-        summary: 観測した source file の帰属が欠けるか、観測していない `#[path]` module の source があり、帰属を解決できない
-      - id: forbidden-resolved-attribution-edge
-        summary: 解決済み帰属で、scope dependency に無い cross-scope の依存を観測するなど、許可されない依存辺がある
     guarantees:
       - id: valid-policy-source-accepted
         applies_to:
@@ -114,14 +120,14 @@ contracts:
         statement: 解析対象の Cargo project を解析できない場合でも、標準エラーの診断が resolved-implementation-attribution 入力を原因として示す。
       - id: unresolved-implementation-attribution-is-indeterminate
         applies_to:
-          - unresolved-implementation-attribution
+          - valid-resolved-implementation-attribution-input
         boundary: boundary.cli-result
-        statement: 結果の decision が indeterminate である。
+        statement: 許可されない依存辺が無く、観測した source file の帰属が欠けるか、観測していない `#[path]` module の source があって帰属を解決できない場合、結果の decision が indeterminate である。
       - id: forbidden-resolved-attribution-edge-is-non-conformant
         applies_to:
-          - forbidden-resolved-attribution-edge
+          - valid-resolved-implementation-attribution-input
         boundary: boundary.cli-result
-        statement: 結果の decision が non-conformant である。
+        statement: 解決済みの帰属で許可されない依存辺がある場合、結果の decision が non-conformant である。
   - id: contract.logical-module-boundary.policy-evaluation
     summary: 有効なBoundaryPolicyのforbiddenとallowedはfrom、toのpattern集合、circularはmodulesのpattern集合を使う。 patternはLogicalModule IDの::区切りsegmentへ一致し、*は1 segment、**は0以上のsegment、その他の文字はliteralとして扱う。 dependency_kinds省略時は全DependencyKindへ一致する。 同じ依存に一致するforbidden ruleはすべて違反を生成し、適用可能なallowed rule群は許可先の和集合として評価する。 forbiddenはallowedより優先し、circularは両者から独立して評価して、先に一致したruleだけで結果を隠さない。
     input_kind:
@@ -191,269 +197,83 @@ contracts:
       name: check
     inputs:
       - name: project_and_policy
-        meaning: 解析対象のCargo project、source treeと、CLIが読むpolicy入力の組。違反する依存、解析できない構文、その構文が適用可能なruleへ影響するか、未解決依存の候補と許可先を含む
+        meaning: 解析対象のCargo project、source treeと、CLIが読むpolicy入力の組。違反する依存、解析できない構文、その構文が適用可能なruleへ影響するか、未解決依存の候補と許可先を含む。解決できる構文には、rustc の target cfg、Cargo の optional dependency feature、無効な cfg の item と cfg_attr の path module、字句 scope の use と local binding、依存中立の標準 macro と derive、提供元を証明できる依存中立の外部 macro、一意に安全な local macro、std の thread_local 宣言、module 内の pattern item macro、serde の既知関数 path 属性、依存中立の組み込み属性と serde 属性がある
       - name: policy_source
         meaning: CLIが受け取るpolicy入力源の種類（BoundaryPolicy YAMLまたはresolved-implementation-attribution）
       - name: report_options
-        meaning: CLIが受け取る出力形式と、テストが同じ入力で繰り返す実行回数
+        meaning: CLIが受け取る出力形式
       - name: analysis_context
         meaning: CLIが受け取るAnalysisContextのoption（package、compilation target、features、cfg、target triple、analysis profile、include、exclude）
     conditions:
-      - id: complete-without-violation
-        summary: 違反する依存も、解析できない構文も無い
-      - id: complete-with-violation
-        summary: 違反する依存があり、解析できない構文は無い
-      - id: observed-violation-with-possible-policy-impact
-        summary: 違反する依存があり、解析できない構文が適用可能な rule へ影響する
-      - id: possible-policy-impact-without-violation
-        summary: 違反する依存は無く、解析できない構文が適用可能な rule へ影響する
-      - id: unresolved-dependency-without-policy-impact
-        summary: 違反する依存は無く、未解決の依存や未対応の macro 展開が適用可能な rule へ影響しない
-      - id: unresolved-candidate-allowed-union-matches
-        summary: 違反する依存は無く、path-reference の未解決依存の候補がすべて許可先の和集合に含まれる
-      - id: unresolved-candidate-allowed-union-misses
-        summary: 違反する依存は無く、未解決依存の候補に許可先の和集合に含まれないものがある
-      - id: unresolved-candidate-targets-empty
-        summary: 違反する依存は無く、allowed rule が適用される未解決依存の候補が空である
-      - id: dependency-neutral-analysis-issue
-        summary: 違反する依存は無く、依存を生じない解析問題が適用可能な rule へ影響しない
-      - id: resolved-analysis-context
-        summary: 違反する依存は無く、すべて解決できる構文だけを含む。rustc の target cfg、Cargo の optional dependency feature、無効な cfg の item と cfg_attr の path module、字句 scope の use と local binding、依存中立の標準 macro と derive、提供元を証明できる依存中立の外部 macro、一意に安全な local macro、std の thread_local 宣言、module 内の pattern item macro、serde の既知関数 path 属性、依存中立の組み込み属性と serde 属性を含みうる
-      - id: path-module-analysis-issue
-        summary: 違反する依存は無く、`#[path]` module の未対応構文が、source module かその子孫 module に適用可能な rule へ影響する
-      - id: legacy-json-report-request
-        summary: BoundaryPolicy YAML を入力とする JSON 出力（同じ入力で繰り返し実行する場合を含む）
-      - id: resolved-implementation-attribution-json-report-request
-        summary: resolved-implementation-attribution を入力とする JSON 出力
-      - id: text-report-request
-        summary: text 出力
-      - id: possible-policy-impact-analysis-issue
-        summary: 違反する依存は無く、解析できない構文が適用可能な rule へ影響する。未解決参照（source-union を含む）、未対応の macro 展開、名前解決、構文、解析 context、parse できない module の子孫に適用される rule を含む
+      - id: completed-check-request
+        summary: check の解析が完了する呼出し
     guarantees:
       - id: conformant-decision
-        applies_to:
-          - complete-without-violation
-          - unresolved-dependency-without-policy-impact
-          - unresolved-candidate-allowed-union-matches
-          - dependency-neutral-analysis-issue
-          - resolved-analysis-context
         boundary: boundary.cli-result
-        statement: 結果の decision が conformant である。
+        statement: 境界違反が無く、現在の policy への影響が possible である解析問題も無い場合、結果の decision が conformant である。
       - id: non-conformant-decision
-        applies_to:
-          - complete-with-violation
-          - observed-violation-with-possible-policy-impact
         boundary: boundary.cli-result
-        statement: 結果の decision が non-conformant である。
+        statement: 境界違反が1件以上ある場合、解析問題の有無によらず、結果の decision が non-conformant である。
       - id: indeterminate-decision
-        applies_to:
-          - possible-policy-impact-without-violation
-          - unresolved-candidate-allowed-union-misses
-          - unresolved-candidate-targets-empty
-          - path-module-analysis-issue
-          - possible-policy-impact-analysis-issue
         boundary: boundary.cli-result
-        statement: 結果の decision が indeterminate である。
+        statement: 境界違反が無く、現在の policy への影響が possible である解析問題がある場合、結果の decision が indeterminate である。
       - id: analysis-issue-has-possible-policy-impact
-        applies_to:
-          - observed-violation-with-possible-policy-impact
-          - possible-policy-impact-without-violation
-          - unresolved-candidate-allowed-union-misses
-          - unresolved-candidate-targets-empty
-          - path-module-analysis-issue
-          - possible-policy-impact-analysis-issue
         boundary: boundary.cli-result
-        statement: policy_impact.outcome が possible である解析問題が1件以上ある。
+        statement: 解析できない構文か未解決の依存が適用可能な rule へ影響し得る場合、policy_impact.outcome が possible である解析問題が1件以上ある。
       - id: possible-policy-impact-rule-ids-present
-        applies_to:
-          - observed-violation-with-possible-policy-impact
-          - possible-policy-impact-without-violation
-          - unresolved-candidate-allowed-union-misses
-          - unresolved-candidate-targets-empty
-          - path-module-analysis-issue
-          - possible-policy-impact-analysis-issue
         boundary: boundary.cli-result
-        statement: policy_impact.rule_ids に影響し得る rule の ID を canonical 順に持つ解析問題が1件以上ある。
+        statement: 影響し得る rule がある場合、policy_impact.rule_ids にその rule の ID を canonical 順に持つ解析問題が1件以上ある。
       - id: path-module-source-module-present
-        applies_to:
-          - path-module-analysis-issue
         boundary: boundary.cli-result
-        statement: observation.source_module に発生元の LogicalModule ID を示す解析問題が1件以上ある。
+        statement: '`#[path]` module の未対応構文がある場合、observation.source_module に発生元の LogicalModule ID を示す解析問題が1件以上ある。'
       - id: json-schema-version-present
-        applies_to:
-          - legacy-json-report-request
         boundary: boundary.cli-result
-        statement: JSON の schema_version が文字列 "2" である。
+        statement: BoundaryPolicy YAML を入力とする JSON 出力の schema_version が文字列 "2" である。
       - id: resolved-attribution-json-schema-version-is-three
-        applies_to:
-          - resolved-implementation-attribution-json-report-request
         boundary: boundary.cli-result
-        statement: JSON の schema_version が文字列 "3" である。
+        statement: resolved-implementation-attribution を入力とする JSON 出力の schema_version が文字列 "3" である。
       - id: analysis-issues-present
-        applies_to:
-          - possible-policy-impact-without-violation
-          - unresolved-dependency-without-policy-impact
-          - unresolved-candidate-allowed-union-matches
-          - unresolved-candidate-allowed-union-misses
-          - unresolved-candidate-targets-empty
-          - dependency-neutral-analysis-issue
-          - resolved-analysis-context
-          - path-module-analysis-issue
-          - legacy-json-report-request
-          - resolved-implementation-attribution-json-report-request
-          - text-report-request
-          - possible-policy-impact-analysis-issue
         boundary: boundary.cli-result
         statement: 結果が、stable code、理由、影響範囲、観測結果、現在 policy への影響を持つ解析問題の集合 analysis_issues を持つ。
       - id: analysis-issue-code-supported
-        applies_to:
-          - possible-policy-impact-without-violation
-          - unresolved-dependency-without-policy-impact
-          - unresolved-candidate-allowed-union-matches
-          - unresolved-candidate-allowed-union-misses
-          - unresolved-candidate-targets-empty
-          - dependency-neutral-analysis-issue
-          - path-module-analysis-issue
-          - legacy-json-report-request
-          - text-report-request
-          - possible-policy-impact-analysis-issue
         boundary: boundary.cli-result
-        statement: 各解析問題の code が analysis.unresolved-reference、analysis.unsupported-macro-expansion、analysis.unsupported-name-resolution、analysis.unsupported-syntax、analysis.unsupported-analysis-context のいずれかである。
+        statement: BoundaryPolicy YAML を入力とする場合、各解析問題の code が analysis.unresolved-reference、analysis.unsupported-macro-expansion、analysis.unsupported-name-resolution、analysis.unsupported-syntax、analysis.unsupported-analysis-context のいずれかである。
       - id: analysis-issue-reason-present
-        applies_to:
-          - possible-policy-impact-without-violation
-          - unresolved-dependency-without-policy-impact
-          - unresolved-candidate-allowed-union-matches
-          - unresolved-candidate-allowed-union-misses
-          - unresolved-candidate-targets-empty
-          - dependency-neutral-analysis-issue
-          - path-module-analysis-issue
-          - legacy-json-report-request
-          - text-report-request
-          - possible-policy-impact-analysis-issue
         boundary: boundary.cli-result
         statement: 各解析問題が、解析を完了できない理由 reason を持つ。
       - id: analysis-issue-affected-scope-present
-        applies_to:
-          - possible-policy-impact-without-violation
-          - unresolved-dependency-without-policy-impact
-          - unresolved-candidate-allowed-union-matches
-          - unresolved-candidate-allowed-union-misses
-          - unresolved-candidate-targets-empty
-          - dependency-neutral-analysis-issue
-          - path-module-analysis-issue
-          - legacy-json-report-request
-          - text-report-request
-          - possible-policy-impact-analysis-issue
         boundary: boundary.cli-result
         statement: 各解析問題が、影響を受ける LogicalModule ID か source 範囲を affected_scope に持つ。
       - id: analysis-observation-outcome-supported
-        applies_to:
-          - possible-policy-impact-without-violation
-          - unresolved-dependency-without-policy-impact
-          - unresolved-candidate-allowed-union-matches
-          - unresolved-candidate-allowed-union-misses
-          - unresolved-candidate-targets-empty
-          - dependency-neutral-analysis-issue
-          - path-module-analysis-issue
-          - legacy-json-report-request
-          - text-report-request
-          - possible-policy-impact-analysis-issue
         boundary: boundary.cli-result
         statement: 各解析問題の observation.outcome が unresolved-dependency-candidate、dependency-neutral、analysis-context-unresolved、component-attribution-unresolved のいずれかである。
       - id: analysis-policy-impact-outcome-supported
-        applies_to:
-          - possible-policy-impact-without-violation
-          - unresolved-dependency-without-policy-impact
-          - unresolved-candidate-allowed-union-matches
-          - unresolved-candidate-allowed-union-misses
-          - unresolved-candidate-targets-empty
-          - dependency-neutral-analysis-issue
-          - path-module-analysis-issue
-          - legacy-json-report-request
-          - text-report-request
-          - possible-policy-impact-analysis-issue
         boundary: boundary.cli-result
         statement: 各解析問題の policy_impact.outcome が none か possible である。
       - id: dependency-neutral-has-no-policy-impact
-        applies_to:
-          - unresolved-dependency-without-policy-impact
-          - unresolved-candidate-allowed-union-matches
-          - dependency-neutral-analysis-issue
         boundary: boundary.cli-result
-        statement: すべての解析問題の policy_impact.outcome が none である。
+        statement: 適用可能な rule へ影響し得ない解析問題だけがある場合、すべての解析問題の policy_impact.outcome が none である。
       - id: unresolved-dependency-observation
-        applies_to:
-          - unresolved-dependency-without-policy-impact
-          - unresolved-candidate-allowed-union-matches
-          - unresolved-candidate-allowed-union-misses
-          - unresolved-candidate-targets-empty
         boundary: boundary.cli-result
-        statement: observation.outcome が unresolved-dependency-candidate である解析問題が1件以上ある。
+        statement: 解析 context に依存しない未解決の依存参照か、未対応の macro 展開がある場合、observation.outcome が unresolved-dependency-candidate である解析問題が1件以上ある。
       - id: report-serialization-supported
-        applies_to:
-          - possible-policy-impact-without-violation
-          - unresolved-dependency-without-policy-impact
-          - unresolved-candidate-allowed-union-matches
-          - unresolved-candidate-allowed-union-misses
-          - unresolved-candidate-targets-empty
-          - dependency-neutral-analysis-issue
-          - resolved-analysis-context
-          - path-module-analysis-issue
-          - legacy-json-report-request
-          - resolved-implementation-attribution-json-report-request
-          - text-report-request
-          - possible-policy-impact-analysis-issue
         boundary: boundary.cli-result
         statement: 共通の検証結果が、指定した形式の text か JSON で標準出力に出力される。
       - id: report-ordering-canonical
-        applies_to:
-          - possible-policy-impact-without-violation
-          - unresolved-dependency-without-policy-impact
-          - unresolved-candidate-allowed-union-matches
-          - unresolved-candidate-allowed-union-misses
-          - unresolved-candidate-targets-empty
-          - dependency-neutral-analysis-issue
-          - resolved-analysis-context
-          - path-module-analysis-issue
-          - legacy-json-report-request
-          - resolved-implementation-attribution-json-report-request
-          - text-report-request
-          - possible-policy-impact-analysis-issue
         boundary: boundary.cli-result
         statement: 出力の要素が、契約で定めた比較 key の canonical 順に並ぶ。
       - id: report-decision-supported
-        applies_to:
-          - possible-policy-impact-without-violation
-          - unresolved-dependency-without-policy-impact
-          - unresolved-candidate-allowed-union-matches
-          - unresolved-candidate-allowed-union-misses
-          - unresolved-candidate-targets-empty
-          - dependency-neutral-analysis-issue
-          - resolved-analysis-context
-          - path-module-analysis-issue
-          - legacy-json-report-request
-          - resolved-implementation-attribution-json-report-request
-          - text-report-request
-          - possible-policy-impact-analysis-issue
         boundary: boundary.cli-result
         statement: 結果の decision が conformant、non-conformant、indeterminate のいずれかである。
       - id: report-violations-present
-        applies_to:
-          - possible-policy-impact-without-violation
-          - unresolved-dependency-without-policy-impact
-          - unresolved-candidate-allowed-union-matches
-          - unresolved-candidate-allowed-union-misses
-          - unresolved-candidate-targets-empty
-          - dependency-neutral-analysis-issue
-          - resolved-analysis-context
-          - path-module-analysis-issue
-          - legacy-json-report-request
-          - resolved-implementation-attribution-json-report-request
-          - text-report-request
-          - possible-policy-impact-analysis-issue
         boundary: boundary.cli-result
         statement: 結果が、境界違反の集合 violations を持つ。
+      - id: repeated-result-identical
+        boundary: boundary.cli-result
+        statement: 同じ解析対象、AnalysisContext、policy 入力で繰り返し実行すると、同じ modules、dependencies、violations、analysis_issues を持つ結果になる。
+      - id: resolvable-syntax-has-no-possible-policy-impact
+        boundary: boundary.cli-result
+        statement: inputs が挙げる解決できる構文だけを含む場合、policy_impact.outcome が possible である解析問題が無い。
   - id: contract.logical-module-boundary.cli-outcome
     summary: CLIはconformantを0、non-conformantを1、indeterminateを2、 不正な呼出し、読込不能または契約不適合のBoundaryPolicy、その他の実行失敗を3へ写像する。 helpとversionは情報を標準出力へ返して0で終了する。完了した解析だけがtextまたはJSONの検証結果を 標準出力へ返し、実行失敗の説明は標準エラーへ返す。
     input_kind:
@@ -468,11 +288,11 @@ contracts:
       - id: cli-information-request
         summary: root help、check help、version の要求
       - id: conformant-result
-        summary: 解析が完了し、判断が conformant になる
+        summary: 解析が完了し、境界違反が無く、現在の policy へ影響し得る解析問題も無い
       - id: non-conformant-result
-        summary: 解析が完了し、判断が non-conformant になる
+        summary: 解析が完了し、境界違反が1件以上ある
       - id: indeterminate-result
-        summary: 解析が完了し、判断が indeterminate になる
+        summary: 解析が完了し、境界違反が無く、現在の policy へ影響し得る解析問題がある
       - id: cli-execution-failure
         summary: 不正な呼出し（未知の subcommand を含む）、読込不能または契約不適合の BoundaryPolicy、その他の実行失敗
     guarantees:
