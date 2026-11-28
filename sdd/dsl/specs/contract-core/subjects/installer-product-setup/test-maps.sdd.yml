@@ -9,5 +9,6 @@ test_maps:
           - assembly-version-matches-release-version
           - manifest-version-matches-release-version
           - readme-version-matches-release-version
+          - manifest-declares-artifact-checksum
           - installer-setup-configuration-consistent
           - project-installer-runtime-assets-are-absent

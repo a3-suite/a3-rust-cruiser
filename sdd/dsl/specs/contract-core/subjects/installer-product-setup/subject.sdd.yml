@@ -22,6 +22,9 @@ contracts:
       - id: readme-version-matches-release-version
         boundary: boundary.repository-source-configuration
         statement: README の installer download URL に指定された製品 version が、release_version と等しい。
+      - id: manifest-declares-artifact-checksum
+        boundary: boundary.repository-source-configuration
+        statement: 各 platform manifest が、artifact の検証に使う sha256 の checksum の項目を宣言する。
       - id: installer-setup-configuration-consistent
         boundary: boundary.repository-source-configuration
         statement: repository root の README に導入案内がある。

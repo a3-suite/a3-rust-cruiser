@@ -20,6 +20,7 @@ preconditions:
   - 変更がdefault branchへ統合されquality gateを通過している
   - annotated release tagが作成されている
   - release notesが承認されapproval識別子が発行されている
+  - 公開と導入の実行時の動作（検証、非上書き、配置とupgrade、公開物の同梱、失敗理由の報告）は固定した共有providerの契約が定め、本製品の要求の受入は本プロジェクトが担う
 trigger: release担当者が承認済みrelease notesで公開を要求する
 main_success_scenario:
   - release担当者が承認済みrelease notesで公開を要求する

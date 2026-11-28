@@ -58,6 +58,7 @@ for platform_id, (manifest_path, asset_name) in expected.items():
     release_path = manifest["placement"]["releasePath"].rstrip("/\\").replace("\\", "/")
     assert release_path.rsplit("/", 1)[-1] == release_version
     assert manifest["activation"]["strategy"] == "active-pointer"
+    assert manifest["artifact"]["checksum"].startswith("sha256:")
     assert manifest["compatibility"]["requiredInstallerVersion"] == "2"
 
 installer_files = {
