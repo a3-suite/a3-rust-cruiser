@@ -63,11 +63,11 @@ pub fn evaluate(
     {
         for cycle in find_cycles(graph, rule) {
             cycle_outcome = "circular";
-            if let Some(edge) = graph
-                .dependencies
-                .iter()
-                .find(|dependency| dependency.source == cycle[0] && dependency.target == cycle[1])
-            {
+            if let Some(edge) = graph.dependencies.iter().find(|dependency| {
+                dependency.source == cycle[0]
+                    && dependency.target == cycle[1]
+                    && matches_kind(rule, dependency.kind)
+            }) {
                 violations.push(violation(rule, edge, ViolationKind::Circular, Some(cycle)));
             }
         }

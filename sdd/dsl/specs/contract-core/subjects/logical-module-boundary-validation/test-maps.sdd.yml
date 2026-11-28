@@ -334,6 +334,27 @@ test_maps:
   - contract_id: contract.logical-module-boundary.policy-evaluation
     tests:
       - path: tests/contracts/logical_module_boundary_validation_integration_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_integration_test::policy_evaluation::should_circular_violation_report_a_dependency_of_a_specified_kind
+        guarantees:
+          - rule-dependency-kinds-restrict-application
+      - path: tests/contracts/logical_module_boundary_validation_integration_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_integration_test::policy_evaluation::should_module_patterns_match_segments_in_from_and_to
+        guarantees:
+          - pattern-literal-segment-matches-exactly
+          - pattern-single-wildcard-matches-one-segment
+          - pattern-multi-wildcard-matches-any-segments
+      - path: tests/contracts/logical_module_boundary_validation_integration_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_integration_test::policy_evaluation::should_module_patterns_match_segments_in_circular_modules
+        guarantees:
+          - pattern-literal-segment-matches-exactly
+          - pattern-single-wildcard-matches-one-segment
+          - pattern-multi-wildcard-matches-any-segments
+      - path: tests/contracts/logical_module_boundary_validation_integration_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_integration_test::policy_evaluation::should_rule_dependency_kinds_select_the_dependencies
+        guarantees:
+          - rule-dependency-kinds-restrict-application
+          - omitted-rule-dependency-kinds-apply-to-all
+      - path: tests/contracts/logical_module_boundary_validation_integration_test/policy_evaluation.rs
         symbol: logical_module_boundary_validation_integration_test::policy_evaluation::should_forbidden_rule_overrides_matching_allowed_rule
         guarantees:
           - violations-present

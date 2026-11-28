@@ -189,7 +189,22 @@ contracts:
         statement: 依存先が適用可能な allowed rule の許可先の和集合に含まれる依存には、kind not-allowed の違反が violations に無い。
       - id: circular-cycle-reported
         boundary: boundary.cli-result
-        statement: circular rule の対象 module の間で依存が循環する場合、その依存を allowed rule が許可していても、その rule_id を持つ kind circular の違反が violations にある。
+        statement: circular rule の対象 module の間で、その rule が適用される種別の依存が循環する場合、その依存を allowed rule が許可していても、その rule_id を持つ kind circular の違反が violations にある。
+      - id: pattern-literal-segment-matches-exactly
+        boundary: boundary.cli-result
+        statement: rule の from、to、modules の pattern の `*` でも `**` でもない segment は、LogicalModule ID の同一の segment にだけ一致する。
+      - id: pattern-single-wildcard-matches-one-segment
+        boundary: boundary.cli-result
+        statement: rule の from、to、modules の pattern の `*` segment は、LogicalModule ID のちょうど1つの segment に一致する。
+      - id: pattern-multi-wildcard-matches-any-segments
+        boundary: boundary.cli-result
+        statement: rule の from、to、modules の pattern の `**` segment は、LogicalModule ID の0以上の segment に一致する。
+      - id: rule-dependency-kinds-restrict-application
+        boundary: boundary.cli-result
+        statement: dependency_kinds を指定した rule は、指定した種別の依存に適用され、それ以外の種別の依存には適用されない。
+      - id: omitted-rule-dependency-kinds-apply-to-all
+        boundary: boundary.cli-result
+        statement: dependency_kinds を省略した rule は、すべての種別の依存に適用される。
   - id: contract.logical-module-boundary.validation-report
     summary: BoundaryViolationが1件でもあれば重大度によらずnon-conformantを最優先し、 違反がなく現在policyへの影響がpossibleなAnalysisIssueが1件でもあればindeterminate、 それ以外はAnalysisIssueが存在してもconformantとする。JSONとtextは同じ判断、違反、解析問題を表し、 moduleはid、declarationはparent・child・evidence、dependencyはsource・target・kind・evidence、 violationはrule_id・source・target・dependency_kind・evidence、analysis issueはcode・affected_scope・reasonに加え、 観測結果と現在policyへの影響を独立した型付きfieldで保持する。確定依存と確定違反はAnalysisIssueへ複製しない。 未解決依存候補では、sourceとdependency kindに適用可能なforbidden・circular ruleのうち、候補集合が空またはpatternに一致する候補を持つruleを 影響し得るrule IDへ含める。allowed ruleは、候補集合が空、または許可先和集合に含まれない候補が1つでもある場合に、適用可能なrule IDを 影響へ含め、候補集合が空でなく全候補が許可先和集合に含まれる場合は含めない。`#[path]`属性付きmodule宣言のようにmodule fileを観測していない解析問題では、source moduleとその子孫moduleのいずれかに一致し得るruleを適用可能とする。 影響し得るruleがなければnone、1つ以上ならpossibleとする。 候補target、dependency kind、rule ID、excluded scopeは文字列を比較keyとして昇順かつ重複なしで出力する。
     input_kind:
