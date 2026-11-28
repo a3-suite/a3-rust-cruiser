@@ -38,7 +38,7 @@ description: a3-rust-cruiser でコミット前に staged snapshot の変更を�
 
 ## 注意
 
-- staged 変更が無い場合は停止する。
+- staged 変更が無い場合は停止する。ただし tree を変えないマージ（マージ中で staged tree が HEAD と一致する）は停止せず、staged snapshot を通常の Cargo install root へ導入して確認する。
 - staged snapshot を分離できない場合や一時領域を安全に後始末できない場合は、コミット可能と判定しない。
 - local-install スキルが定める install 条件を満たしてから実行する。
 - Cargo が利用する既存の registry cache は、Cargo 自身の管理境界とする。
