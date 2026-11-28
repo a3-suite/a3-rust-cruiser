@@ -103,6 +103,13 @@ assert "~/.local/bin/a3-rust-cruiser" in readme
 assert 'export PATH="$HOME/.local/bin:$PATH"' in readme
 assert '$env:Path = "$env:LOCALAPPDATA\\Programs\\a3-suite\\a3-rust-cruiser\\bin;$env:Path"' in readme
 assert "a3-rust-cruiser --version" in readme
+release_version = re.search(
+    r'^version = "([^"]+)"$',
+    (root / "Cargo.toml").read_text(encoding="utf-8"),
+    re.MULTILINE,
+).group(1)
+assert set(re.findall(r"gh release download 'v([^']+)'", readme)) == {release_version}
+assert set(re.findall(r"a3-rust-cruiser-(\d[\d.]*\d)-(?:linux|macos|windows)", readme)) == {release_version}
 assert "~/.local/share/a3-suite/a3-rust-cruiser/standalone" in readme
 assert "~/Library/Application Support/a3-suite/a3-rust-cruiser/standalone" in readme
 assert "%LOCALAPPDATA%\\a3-suite\\a3-rust-cruiser\\standalone" in readme
