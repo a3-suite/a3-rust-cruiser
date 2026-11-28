@@ -412,7 +412,6 @@ fn assert_issue(report: &Value, code: &str) {
         issue["observation"]["outcome"].as_str(),
         Some(
             "unresolved-dependency-candidate"
-                | "dependency-neutral"
                 | "analysis-context-unresolved"
                 | "component-attribution-unresolved"
         )

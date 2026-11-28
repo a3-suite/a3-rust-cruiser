@@ -246,7 +246,7 @@ contracts:
         statement: 各解析問題が、影響を受ける LogicalModule ID か source 範囲を affected_scope に持つ。
       - id: analysis-observation-outcome-supported
         boundary: boundary.cli-result
-        statement: 各解析問題の observation.outcome が unresolved-dependency-candidate、dependency-neutral、analysis-context-unresolved、component-attribution-unresolved のいずれかである。
+        statement: 各解析問題の observation.outcome が unresolved-dependency-candidate、analysis-context-unresolved、component-attribution-unresolved のいずれかである。
       - id: analysis-policy-impact-outcome-supported
         boundary: boundary.cli-result
         statement: 各解析問題の policy_impact.outcome が none か possible である。

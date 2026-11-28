@@ -16,4 +16,4 @@ requirements:
       - 検証条件と違反の重大度はerrorまたはwarningである
       - 結果の要素は固定の比較順で並び、内部論理モジュールと影響し得るrule IDは識別子の昇順、artifact instance provenanceは順序付きである
       - BoundaryPolicy入力では、解析問題のcodeは、analysis.unresolved-reference、analysis.unsupported-macro-expansion、analysis.unsupported-name-resolution、analysis.unsupported-syntax、analysis.unsupported-analysis-contextのいずれかである
-      - 解析問題の観測結果は、unresolved-dependency-candidate、dependency-neutral、analysis-context-unresolved、component-attribution-unresolvedのいずれかである
+      - 解析問題の観測結果は、unresolved-dependency-candidate、dependency-neutral、analysis-context-unresolved、component-attribution-unresolvedのいずれかであり、dependency-neutralは予約値とする
