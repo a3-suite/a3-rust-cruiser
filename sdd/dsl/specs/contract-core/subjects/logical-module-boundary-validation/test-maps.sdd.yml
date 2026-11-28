@@ -268,21 +268,18 @@ test_maps:
         partition: invalid-boundary-policy-input
         guarantees:
           - invalid-policy-source-exits-with-three
-          - invalid-boundary-policy-input-keeps-stdout-empty
           - invalid-boundary-policy-input-writes-stderr-diagnostic
       - path: tests/contracts/logical_module_boundary_validation_integration_test/boundary_policy_input.rs
         symbol: logical_module_boundary_validation_integration_test::boundary_policy_input::should_unsupported_boundary_policy_enum_is_rejected
         partition: invalid-boundary-policy-input
         guarantees:
           - invalid-policy-source-exits-with-three
-          - invalid-boundary-policy-input-keeps-stdout-empty
           - invalid-boundary-policy-input-writes-stderr-diagnostic
       - path: tests/contracts/logical_module_boundary_validation_integration_test/boundary_policy_input.rs
         symbol: logical_module_boundary_validation_integration_test::boundary_policy_input::should_invalid_boundary_policy_rules_are_rejected
         partition: invalid-boundary-policy-input
         guarantees:
           - invalid-policy-source-exits-with-three
-          - invalid-boundary-policy-input-keeps-stdout-empty
           - invalid-boundary-policy-input-writes-stderr-diagnostic
       - path: tests/contracts/logical_module_boundary_validation_integration_test/boundary_policy_input.rs
         symbol: logical_module_boundary_validation_integration_test::boundary_policy_input::should_public_resolved_implementation_attribution_is_accepted
@@ -332,7 +329,6 @@ test_maps:
     tests:
       - path: tests/contracts/logical_module_boundary_validation_integration_test/policy_evaluation.rs
         symbol: logical_module_boundary_validation_integration_test::policy_evaluation::should_forbidden_rule_overrides_matching_allowed_rule
-        partition: forbidden-and-allowed-match
         guarantees:
           - violations-present
           - violation-kind-supported
@@ -344,22 +340,19 @@ test_maps:
           - violation-source-evidence-present
           - violation-source-line-present
           - violation-source-column-present
-          - all-forbidden-matches-evaluated
-          - forbidden-overrides-allowed
-          - allowed-targets-unioned
-          - cycle-evaluated-independently
+          - forbidden-matches-reported
+      - path: tests/contracts/logical_module_boundary_validation_integration_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_integration_test::policy_evaluation::should_forbidden_match_suppress_not_allowed_violation
+        guarantees:
+          - forbidden-matches-reported
+          - forbidden-precedes-allowed
       - path: tests/contracts/logical_module_boundary_validation_integration_test/policy_evaluation.rs
         symbol: logical_module_boundary_validation_integration_test::policy_evaluation::should_applicable_allowed_rules_use_target_union
-        partition: allowed-union-matches
         guarantees:
           - violations-present
-          - allowed-targets-unioned
-          - matching-dependency-allowed
-          - all-forbidden-matches-evaluated
-          - cycle-evaluated-independently
+          - allowed-union-match-not-reported
       - path: tests/contracts/logical_module_boundary_validation_integration_test/policy_evaluation.rs
         symbol: logical_module_boundary_validation_integration_test::policy_evaluation::should_unmatched_applicable_allowed_rules_produce_violation
-        partition: allowed-union-misses
         guarantees:
           - violations-present
           - violation-kind-supported
@@ -371,13 +364,9 @@ test_maps:
           - violation-source-evidence-present
           - violation-source-line-present
           - violation-source-column-present
-          - allowed-targets-unioned
-          - allowed-union-rejects-dependency
-          - all-forbidden-matches-evaluated
-          - cycle-evaluated-independently
+          - allowed-union-miss-reported
       - path: tests/contracts/logical_module_boundary_validation_integration_test/policy_evaluation.rs
         symbol: logical_module_boundary_validation_integration_test::policy_evaluation::should_circular_rule_is_independent_from_allowed_rules
-        partition: allowed-cycle-present
         guarantees:
           - violations-present
           - violation-kind-supported
@@ -389,12 +378,9 @@ test_maps:
           - violation-source-evidence-present
           - violation-source-line-present
           - violation-source-column-present
-          - cycle-evaluated-independently
-          - matching-dependency-allowed
-          - allowed-rules-do-not-suppress-cycle
+          - circular-cycle-reported
           - circular-violation-cycle-path-present
-          - all-forbidden-matches-evaluated
-          - allowed-targets-unioned
+          - allowed-union-match-not-reported
   - contract_id: contract.logical-module-boundary.validation-report
     tests:
       - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
@@ -1747,123 +1733,117 @@ test_maps:
         guarantees:
           - exit-code-zero
           - cli-information-written-to-stdout
-          - stderr-empty
       - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
         symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_check_help_exits_with_zero
         partition: cli-information-request
         guarantees:
           - exit-code-zero
           - cli-information-written-to-stdout
-          - stderr-empty
       - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
         symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_version_exits_with_zero
         partition: cli-information-request
         guarantees:
           - exit-code-zero
           - cli-information-written-to-stdout
-          - stderr-empty
       - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
         symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_conformant_result_exits_with_zero
         partition: conformant-result
         guarantees:
           - exit-code-zero
           - completed-result-written-to-stdout
-          - stderr-empty
       - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
         symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_non_conformant_result_exits_with_one
         partition: non-conformant-result
         guarantees:
           - non-conformant-exit-code
           - completed-result-written-to-stdout
-          - stderr-empty
       - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
         symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_indeterminate_result_exits_with_two
         partition: indeterminate-result
         guarantees:
           - indeterminate-exit-code
           - completed-result-written-to-stdout
-          - stderr-empty
       - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
         symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_execution_failure_exits_with_three
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
-          - execution-failure-keeps-stdout-empty
           - execution-failure-writes-stderr-diagnostic
       - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
         symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_stdout_write_failure_exits_with_three
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
-          - execution-failure-keeps-stdout-empty
           - execution-failure-writes-stderr-diagnostic
       - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
         symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_invalid_cli_options_are_rejected
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
-          - execution-failure-keeps-stdout-empty
           - execution-failure-writes-stderr-diagnostic
       - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
         symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_disabled_auto_discovery_rejects_hidden_target
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
-          - execution-failure-keeps-stdout-empty
           - execution-failure-writes-stderr-diagnostic
       - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
         symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_missing_target_source_is_rejected
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
-          - execution-failure-keeps-stdout-empty
           - execution-failure-writes-stderr-diagnostic
       - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
         symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_invalid_manifest_and_target_requests_fail_with_diagnostics
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
-          - execution-failure-keeps-stdout-empty
           - execution-failure-writes-stderr-diagnostic
       - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
         symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_manifest_target_and_dependency_types_are_rejected
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
-          - execution-failure-keeps-stdout-empty
           - execution-failure-writes-stderr-diagnostic
       - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
         symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_malformed_manifest_shapes_fail_before_analysis
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
-          - execution-failure-keeps-stdout-empty
           - execution-failure-writes-stderr-diagnostic
       - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
         symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_missing_required_analysis_context_is_rejected
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
-          - execution-failure-keeps-stdout-empty
+          - execution-failure-writes-stderr-diagnostic
+      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_missing_boundary_policy_report_its_path
+        partition: cli-execution-failure
+        guarantees:
+          - execution-failure-exit-code
+          - execution-failure-writes-stderr-diagnostic
+      - path: tests/contracts/logical_module_boundary_validation_integration_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_integration_test::boundary_policy_input::should_unsupported_boundary_policy_enum_is_rejected
+        partition: cli-execution-failure
+        guarantees:
+          - execution-failure-exit-code
           - execution-failure-writes-stderr-diagnostic
       - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
         symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_missing_boundary_policy_source_is_rejected
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
-          - execution-failure-keeps-stdout-empty
           - execution-failure-writes-stderr-diagnostic
       - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
         symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_missing_module_file_report_candidates_and_declaration_location
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
-          - execution-failure-keeps-stdout-empty
           - execution-failure-writes-stderr-diagnostic
       - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
         symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_project_root_is_required_for_check
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
-          - execution-failure-keeps-stdout-empty
           - execution-failure-writes-stderr-diagnostic

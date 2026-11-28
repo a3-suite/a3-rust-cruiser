@@ -1,0 +1,12 @@
+version: 1
+name: constraint
+constraint_id: shared-release-ci-assets
+summary: CIとインストーラは固定した共有providerの資産を使う
+scope:
+  namespace: a3-rust-cruiser
+  key: cli-release-distribution
+rule: 品質検証、Releaseの要求と公開、インストーラは固定した共有providerの資産を使い、インストーラの構成にproviderのruntimeを置き換える独自の実装資産を持たない
+rationale: Releaseの検証と導入の安全性を、製品ごとの独自実装で分岐させず共有providerの保証にそろえるため
+violation_impact: 共有providerの修正と保証が届かず、Releaseと導入の検証内容が製品ごとにずれる
+related_requirements:
+  - publish-and-install-cli-release

@@ -1,0 +1,12 @@
+version: 1
+name: constraint
+constraint_id: release-request-tag-handoff
+summary: annotated release tagのidentityをRelease要求へ引き渡す
+scope:
+  namespace: a3-rust-cruiser
+  key: cli-release-distribution
+rule: repositoryは、annotated release tagで起動し、そのtagのidentityを引き渡すRelease要求を宣言する
+rationale: 公開の対象をrelease tagが指すsourceに固定するため
+violation_impact: tagと異なるsourceの資材が公開される
+related_requirements:
+  - publish-and-install-cli-release

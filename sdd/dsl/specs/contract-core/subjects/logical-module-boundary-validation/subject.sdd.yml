@@ -70,11 +70,11 @@ contracts:
         meaning: 解析対象のCargo projectとsource tree、およびそこに含まれる依存と構文
     conditions:
       - id: valid-boundary-policy-input
-        summary: '`--policy` だけを指定し、その BoundaryPolicy YAML が、summary の受理条件を満たす（任意配列を省略した場合を含む）'
+        summary: '`--policy` だけを指定し、その BoundaryPolicy YAML が、summary の受理条件を満たす（任意配列を省略した場合を含む）。ほかの option と解析対象は受理され、結果を標準出力へ書ける'
       - id: invalid-boundary-policy-input
         summary: '`--policy` だけを指定し、その BoundaryPolicy YAML が、summary の受理条件に反する。未定義 field、未対応 enum、rule id の kebab-case 違反と重複、forbidden・allowed の from と to の欠落または modules の指定、circular の modules の欠落または from・to の指定、pattern 文法違反を含む'
       - id: valid-resolved-implementation-attribution-input
-        summary: '`--resolved-implementation-attribution` だけを指定し、その入力が owner contract に適合する version 1 の出力で、帰属を解決でき、許可されない依存辺が無い'
+        summary: '`--resolved-implementation-attribution` だけを指定し、その入力が owner contract に適合する version 1 の出力で、帰属を解決でき、許可されない依存辺が無い。ほかの option と解析対象は受理され、結果を標準出力へ書ける'
       - id: invalid-resolved-implementation-attribution-input
         summary: '`--resolved-implementation-attribution` だけを指定し、その入力が、不正な形式、未知の version か name、不正な provenance、旧 consumer envelope field、必須の dependency collection の欠落のいずれかに当たる'
       - id: conflicting-policy-source-options
@@ -97,11 +97,6 @@ contracts:
           - conflicting-policy-source-options
         boundary: boundary.cli-result
         statement: プロセスの終了コードが3である。
-      - id: invalid-boundary-policy-input-keeps-stdout-empty
-        applies_to:
-          - invalid-boundary-policy-input
-        boundary: boundary.cli-result
-        statement: 標準出力が空である。
       - id: invalid-boundary-policy-input-writes-stderr-diagnostic
         applies_to:
           - invalid-boundary-policy-input
@@ -140,117 +135,55 @@ contracts:
     external_document_refs:
       - document_id: dependency-cruiser-rules-reference
         locator: forbidden; allowed; conditions
-    conditions:
-      - id: forbidden-and-allowed-match
-        summary: 同じ依存に forbidden rule と allowed rule の両方が一致する
-      - id: allowed-union-matches
-        summary: 依存先が、適用可能な allowed rule の許可先の和集合に含まれる
-      - id: allowed-union-misses
-        summary: 依存先が、適用可能な allowed rule の許可先の和集合に含まれない
-      - id: allowed-cycle-present
-        summary: allowed rule が許可する依存が循環し、circular rule が適用される
     guarantees:
       - id: violations-present
         boundary: boundary.cli-result
         statement: 結果が、rule ID、重大度、依存元、依存先、依存種別、SourceEvidence を持つ境界違反の集合 violations を持つ。
       - id: violation-kind-supported
-        applies_to:
-          - forbidden-and-allowed-match
-          - allowed-union-misses
-          - allowed-cycle-present
         boundary: boundary.cli-result
         statement: 結果の violations の各違反の kind が forbidden、not-allowed、circular のいずれかである。
       - id: violation-rule-id-present
-        applies_to:
-          - forbidden-and-allowed-match
-          - allowed-union-misses
-          - allowed-cycle-present
         boundary: boundary.cli-result
         statement: 結果の violations の各違反が、違反した rule の一意な rule_id を持つ。
       - id: violation-severity-supported
-        applies_to:
-          - forbidden-and-allowed-match
-          - allowed-union-misses
-          - allowed-cycle-present
         boundary: boundary.cli-result
         statement: 結果の violations の各違反の severity が error か warning である。
       - id: violation-source-present
-        applies_to:
-          - forbidden-and-allowed-match
-          - allowed-union-misses
-          - allowed-cycle-present
         boundary: boundary.cli-result
         statement: 結果の violations の各違反が、依存元の LogicalModule ID を source に持つ。
       - id: violation-target-present
-        applies_to:
-          - forbidden-and-allowed-match
-          - allowed-union-misses
-          - allowed-cycle-present
         boundary: boundary.cli-result
         statement: 結果の violations の各違反が、依存先の LogicalModule ID を target に持つ。
       - id: violation-dependency-kind-present
-        applies_to:
-          - forbidden-and-allowed-match
-          - allowed-union-misses
-          - allowed-cycle-present
         boundary: boundary.cli-result
         statement: 結果の violations の各違反が、違反した依存の dependency_kind を持つ。
       - id: violation-source-evidence-present
-        applies_to:
-          - forbidden-and-allowed-match
-          - allowed-union-misses
-          - allowed-cycle-present
         boundary: boundary.cli-result
         statement: 結果の violations の各違反の evidence.path が、依存を観測した project root 相対の UTF-8 source path を示す。
       - id: violation-source-line-present
-        applies_to:
-          - forbidden-and-allowed-match
-          - allowed-union-misses
-          - allowed-cycle-present
         boundary: boundary.cli-result
         statement: 結果の violations の各違反の evidence.line が、依存を観測した1始まりの行番号を示す。
       - id: violation-source-column-present
-        applies_to:
-          - forbidden-and-allowed-match
-          - allowed-union-misses
-          - allowed-cycle-present
         boundary: boundary.cli-result
         statement: 結果の violations の各違反の evidence.column が、依存を観測した1始まりの Unicode scalar value 列番号を示す。
-      - id: all-forbidden-matches-evaluated
-        boundary: boundary.cli-result
-        statement: 結果の policy_evaluation.forbidden_match_handling が all-matches である。
-      - id: allowed-targets-unioned
-        boundary: boundary.cli-result
-        statement: 結果の policy_evaluation.allowed_match_handling が union である。
-      - id: cycle-evaluated-independently
-        boundary: boundary.cli-result
-        statement: 結果の policy_evaluation.cycle_handling が independent である。
-      - id: forbidden-overrides-allowed
-        applies_to:
-          - forbidden-and-allowed-match
-        boundary: boundary.cli-result
-        statement: 結果の policy_evaluation.dependency_outcome が forbidden である。
-      - id: matching-dependency-allowed
-        applies_to:
-          - allowed-union-matches
-          - allowed-cycle-present
-        boundary: boundary.cli-result
-        statement: 結果の policy_evaluation.dependency_outcome が allowed である。
-      - id: allowed-union-rejects-dependency
-        applies_to:
-          - allowed-union-misses
-        boundary: boundary.cli-result
-        statement: 結果の policy_evaluation.dependency_outcome が not-allowed である。
-      - id: allowed-rules-do-not-suppress-cycle
-        applies_to:
-          - allowed-cycle-present
-        boundary: boundary.cli-result
-        statement: 結果の policy_evaluation.cycle_outcome が circular である。
       - id: circular-violation-cycle-path-present
-        applies_to:
-          - allowed-cycle-present
         boundary: boundary.cli-result
         statement: circular の違反が、先頭と末尾が同じ LogicalModule ID となる cycle_path を持つ。
+      - id: forbidden-matches-reported
+        boundary: boundary.cli-result
+        statement: forbidden rule に一致する依存ごとに、一致した各 forbidden rule の rule_id を持つ kind forbidden の違反が violations にある。
+      - id: forbidden-precedes-allowed
+        boundary: boundary.cli-result
+        statement: forbidden rule に一致する依存には、kind not-allowed の違反が violations に無い。
+      - id: allowed-union-miss-reported
+        boundary: boundary.cli-result
+        statement: forbidden rule に一致せず、適用可能な allowed rule があり、依存先がそれらの許可先の和集合に含まれない依存ごとに、適用可能な allowed rule の rule_id を持つ kind not-allowed の違反が violations にある。
+      - id: allowed-union-match-not-reported
+        boundary: boundary.cli-result
+        statement: 依存先が適用可能な allowed rule の許可先の和集合に含まれる依存には、kind not-allowed の違反が violations に無い。
+      - id: circular-cycle-reported
+        boundary: boundary.cli-result
+        statement: circular rule の対象 module の間で依存が循環する場合、その依存を allowed rule が許可していても、その rule_id を持つ kind circular の違反が violations にある。
   - id: contract.logical-module-boundary.validation-report
     summary: BoundaryViolationが1件でもあれば重大度によらずnon-conformantを最優先し、 違反がなく現在policyへの影響がpossibleなAnalysisIssueが1件でもあればindeterminate、 それ以外はAnalysisIssueが存在してもconformantとする。JSONとtextは同じ判断、違反、解析問題を表し、 moduleはid、declarationはparent・child・evidence、dependencyはsource・target・kind・evidence、 violationはrule_id・source・target・dependency_kind・evidence、analysis issueはcode・affected_scope・reasonに加え、 観測結果と現在policyへの影響を独立した型付きfieldで保持する。確定依存と確定違反はAnalysisIssueへ複製しない。 未解決依存候補では、sourceとdependency kindに適用可能なforbidden・circular ruleのうち、候補集合が空またはpatternに一致する候補を持つruleを 影響し得るrule IDへ含める。allowed ruleは、候補集合が空、または許可先和集合に含まれない候補が1つでもある場合に、適用可能なrule IDを 影響へ含め、候補集合が空でなく全候補が許可先和集合に含まれる場合は含めない。`#[path]`属性付きmodule宣言のようにmodule fileを観測していない解析問題では、source moduleとその子孫moduleのいずれかに一致し得るruleを適用可能とする。 影響し得るruleがなければnone、1つ以上ならpossibleとする。 候補target、dependency kind、rule ID、excluded scopeは文字列を比較keyとして昇順かつ重複なしで出力する。
     input_kind:
@@ -571,19 +504,6 @@ contracts:
           - indeterminate-result
         boundary: boundary.cli-result
         statement: 標準出力に検証結果が出力される。
-      - id: stderr-empty
-        applies_to:
-          - cli-information-request
-          - conformant-result
-          - non-conformant-result
-          - indeterminate-result
-        boundary: boundary.cli-result
-        statement: 標準エラーが空である。
-      - id: execution-failure-keeps-stdout-empty
-        applies_to:
-          - cli-execution-failure
-        boundary: boundary.cli-result
-        statement: 標準出力が空である。
       - id: execution-failure-writes-stderr-diagnostic
         applies_to:
           - cli-execution-failure

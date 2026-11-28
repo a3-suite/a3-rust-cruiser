@@ -88,8 +88,13 @@ grep -Fx '    target: x86_64-pc-windows-msvc' "$ci_root/platform-manifest.yml" >
 
 quality_gate_contract() {
   grep -F -x '  pull_request: null' "$workflow_root/quality-gate.yml" >/dev/null
-  grep -F -x '    branches:' "$workflow_root/quality-gate.yml" >/dev/null
-  grep -F -x '      - main' "$workflow_root/quality-gate.yml" >/dev/null
+  python3 - "$workflow_root/quality-gate.yml" <<'PY'
+import sys
+from pathlib import Path
+
+if "\n  push:\n    branches:\n      - main\n" not in Path(sys.argv[1]).read_text(encoding="utf-8"):
+    raise SystemExit("quality gate is not triggered by a default branch push")
+PY
   grep -F "a3-suite/a3-ci-github/.github/workflows/ci-quality.yml@$lock_source" "$workflow_root/quality-gate.yml" >/dev/null
   grep -F 'language-profile: rust' "$workflow_root/quality-gate.yml" >/dev/null
   grep -F 'standard-bundle-id: rust-cargo-quality' "$workflow_root/quality-gate.yml" >/dev/null
@@ -103,6 +108,10 @@ release_request_contract() {
   grep -F -x '    tags:' "$workflow_root/release-request-tag.yml" >/dev/null
   grep -F 'ci-annotated-tag-resolver@' "$workflow_root/release-request-tag.yml" >/dev/null
   grep -F 'ci-release-request-handoff@' "$workflow_root/release-request-tag.yml" >/dev/null
+  grep -F -x '        id: tag' "$workflow_root/release-request-tag.yml" >/dev/null
+  grep -F -x '          tag: ${{ github.ref_name }}' "$workflow_root/release-request-tag.yml" >/dev/null
+  grep -F -x '          tag-source-sha: ${{ steps.tag.outputs.source-sha }}' "$workflow_root/release-request-tag.yml" >/dev/null
+  grep -F -x '          tag-object-sha: ${{ steps.tag.outputs.tag-object-sha }}' "$workflow_root/release-request-tag.yml" >/dev/null
   grep -F '      - v*' "$workflow_root/release-request-tag.yml" >/dev/null
   if grep -nE 'contents:[[:space:]]*write' "$workflow_root/release-request-tag.yml" >/dev/null; then
     echo "tag request must not hold contents write" >&2

@@ -27,6 +27,7 @@ failure_outcomes:
   - 解析を完了できない場合、利用者が未完了の理由と影響範囲を確認できる
 related_requirements:
   - validate-rust-logical-module-boundaries
+  - keep-published-cli-result-contract
 related_contracts:
   - contract.logical-module-boundary.boundary-policy-input
   - contract.logical-module-boundary.dependency-graph

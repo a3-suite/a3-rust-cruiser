@@ -1,0 +1,12 @@
+version: 1
+name: constraint
+constraint_id: quality-gate-trigger
+summary: 品質検証の起動条件をrepositoryに宣言する
+scope:
+  namespace: a3-rust-cruiser
+  key: cli-release-distribution
+rule: repositoryは、pull requestとdefault branchへのpushで起動する品質検証を宣言する
+rationale: 品質検証を経たsourceだけを公開へつなぐため
+violation_impact: 未検証のsourceがReleaseの対象になる
+related_requirements:
+  - publish-and-install-cli-release

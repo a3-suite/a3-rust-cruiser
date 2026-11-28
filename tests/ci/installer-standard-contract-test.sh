@@ -21,7 +21,6 @@ assert project_version, "Cargo.toml package version is missing"
 release_version = project_version.group(1)
 assembly = json.loads((root / ".ci/installer/assembly.json").read_text(encoding="utf-8"))
 readme = (root / "README.md").read_text(encoding="utf-8")
-operations_guide = (root / "docs/operations/setup-release.md").read_text(encoding="utf-8")
 expected = {
     "linux-x86_64": (".ci/installer/manifests/linux-x86_64.json", "install-linux-x86_64.sh"),
     "macos-arm64": (".ci/installer/manifests/macos-arm64.json", "install-macos-arm64.sh"),
@@ -41,28 +40,6 @@ assert assembly["sharedWrapper"] == {
 assert "docs/operations/setup-release.md" in readme
 assert f"/download/v{release_version}/install.sh" in readme
 assert f"/download/v{release_version}/install.ps1" in readme
-assert "Windows PowerShell 5.1 以降" in readme
-windows_install_command = next(
-    (line.strip() for line in readme.splitlines() if line.strip().startswith("powershell ")),
-    None,
-)
-assert windows_install_command, "README Windows installation command is missing"
-assert "-ExecutionPolicy Bypass" in windows_install_command
-assert "-NoProfile" in windows_install_command
-assert re.search(r"(?<!\S)(?:-Command|-c)(?=\s)", windows_install_command)
-assert "irm " in windows_install_command and "| iex\"" in windows_install_command
-assert "~/.local/bin/a3-rust-cruiser" in readme
-assert 'export PATH="$HOME/.local/bin:$PATH"' in readme
-assert '$env:Path = "$env:LOCALAPPDATA\\Programs\\a3-suite\\a3-rust-cruiser\\bin;$env:Path"' in readme
-assert "a3-rust-cruiser --version" in readme
-assert "~/.local/share/a3-suite/a3-rust-cruiser/standalone" in readme
-assert "~/Library/Application Support/a3-suite/a3-rust-cruiser/standalone" in readme
-assert "%LOCALAPPDATA%\\a3-suite\\a3-rust-cruiser\\standalone" in readme
-assert "%LOCALAPPDATA%\\Programs\\a3-suite\\a3-rust-cruiser\\bin\\a3-rust-cruiser.exe" in readme
-assert "--source offline" in operations_guide
-assert "-Source offline" in operations_guide
-assert "/download/" not in operations_guide
-assert "pwsh -NoProfile -File" not in operations_guide
 
 for platform_id, (manifest_path, asset_name) in expected.items():
     declaration = assembly["platforms"][platform_id]
@@ -99,4 +76,42 @@ PY
 echo "standard installer contract tests passed"
 }
 
+# 導入文書の記述は契約の guarantee ではないため、写像した契約テストと分ける。
+installer_documentation_check() {
+python3 - "$repository_root" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+readme = (root / "README.md").read_text(encoding="utf-8")
+operations_guide = (root / "docs/operations/setup-release.md").read_text(encoding="utf-8")
+assert "Windows PowerShell 5.1 以降" in readme
+windows_install_command = next(
+    (line.strip() for line in readme.splitlines() if line.strip().startswith("powershell ")),
+    None,
+)
+assert windows_install_command, "README Windows installation command is missing"
+assert "-ExecutionPolicy Bypass" in windows_install_command
+assert "-NoProfile" in windows_install_command
+assert re.search(r"(?<!\S)(?:-Command|-c)(?=\s)", windows_install_command)
+assert "irm " in windows_install_command and "| iex\"" in windows_install_command
+assert "~/.local/bin/a3-rust-cruiser" in readme
+assert 'export PATH="$HOME/.local/bin:$PATH"' in readme
+assert '$env:Path = "$env:LOCALAPPDATA\\Programs\\a3-suite\\a3-rust-cruiser\\bin;$env:Path"' in readme
+assert "a3-rust-cruiser --version" in readme
+assert "~/.local/share/a3-suite/a3-rust-cruiser/standalone" in readme
+assert "~/Library/Application Support/a3-suite/a3-rust-cruiser/standalone" in readme
+assert "%LOCALAPPDATA%\\a3-suite\\a3-rust-cruiser\\standalone" in readme
+assert "%LOCALAPPDATA%\\Programs\\a3-suite\\a3-rust-cruiser\\bin\\a3-rust-cruiser.exe" in readme
+assert "--source offline" in operations_guide
+assert "-Source offline" in operations_guide
+assert "/download/" not in operations_guide
+assert "pwsh -NoProfile -File" not in operations_guide
+PY
+
+echo "installer documentation checks passed"
+}
+
 installer_standard_contract
+installer_documentation_check

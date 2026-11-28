@@ -22,10 +22,9 @@ preconditions:
   - release notesが承認されapproval識別子が発行されている
 trigger: release担当者が承認済みrelease notesで公開を要求する
 main_success_scenario:
-  - release tagから解決したsource SHAとversionで3 platform向けCLI archive、target-specific installer、manifestが組み立てられる
-  - checksumと組立証跡が作成され、Releaseがdraftとして公開される
-  - 公開後にremote assetとapprovalが再確認され、final Releaseとして確定する
-  - Unixでは利用者が共有wrapperを実行し、wrapperが対応platformのinstallerをchecksum検証して実行する。Windowsでは利用者が対象別installerを実行してCLIを導入する
+  - release担当者が承認済みrelease notesで公開を要求する
+  - 利用者が、release tagに対応する3 platform向けのCLI archive、対象別installer、manifest、checksumを公開されたReleaseから取得する
+  - 利用者がUnixでは共有wrapper、Windowsでは対象別installerを実行し、checksumの検証を経てCLIを導入する
 success_outcomes:
   - 利用者がUnix共有wrapperまたはWindows対象別installerと、checksumに対応するCLI archiveを取得できる
   - 利用者が固定versionのCLIを導入または更新できる
