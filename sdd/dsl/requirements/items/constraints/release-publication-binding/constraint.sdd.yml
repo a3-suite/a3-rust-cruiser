@@ -1,0 +1,12 @@
+version: 1
+name: constraint
+constraint_id: release-publication-binding
+summary: 承認済みの要求をRelease公開へ結び付ける
+scope:
+  namespace: a3-rust-cruiser
+  key: cli-release-distribution
+rule: repositoryは、承認済みの要求を製品のinstaller組立てと公開スキルへ結ぶRelease公開を宣言する
+rationale: 承認されたrelease identityの資材だけを公開するため
+violation_impact: 承認と異なる資材が公開される
+related_requirements:
+  - publish-and-install-cli-release

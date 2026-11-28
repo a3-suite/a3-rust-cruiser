@@ -7,8 +7,8 @@ contract_subject_source:
 test_levels:
   unit:
     path_prefix: src/
-    selection: contract-test-map-by-path-prefix
-    evidence_role: supplemental
+    selection: none
+    empty_reason: The contract test maps select no Cargo unit test under src/.
   integration:
     path_prefix: tests/contracts/
     selection: contract-test-map
@@ -18,32 +18,6 @@ test_levels:
     selection: none
     empty_reason: This repository does not define or execute E2E tests.
 execution_segments:
-  cargo-unit:
-    runner: cargo
-    coverage_toolchain: nightly-2026-05-12
-    test_selection:
-      source: subject.test_map
-      path_prefix: src/
-      selector_field: symbol
-      runner_argument: positional-test-filter
-    test_command: cargo test --locked --all-features --bin a3-rust-cruiser should_keep_dependency_neutral_issues_conformant
-    coverage_command: cargo +nightly-2026-05-12 llvm-cov --locked --all-features --bin a3-rust-cruiser --branch --json -- should_keep_dependency_neutral_issues_conformant
-    coverage_exclusion_scope:
-      - tests/**
-      - examples/**
-      - sdd/**
-      - docs/**
-    coverage_metrics:
-      C0:
-        meaning: statement coverage
-        acquisition: unavailable
-        unavailable_reason: cargo-llvm-cov does not expose a distinct statement metric; line coverage is not reinterpreted as C0.
-      C1:
-        meaning: branch coverage
-        acquisition: cargo-llvm-cov-json
-      line:
-        meaning: line coverage
-        acquisition: cargo-llvm-cov-json
   cargo-integration:
     runner: cargo
     coverage_toolchain: nightly-2026-05-12
@@ -112,8 +86,8 @@ subjects:
     subject: sdd/dsl/specs/contract-core/subjects/logical-module-boundary-validation/subject.sdd.yml
     test_map: sdd/dsl/specs/contract-core/subjects/logical-module-boundary-validation/test-maps.sdd.yml
     unit:
-      selection: contract-test-map-by-path-prefix
-      evidence_role: supplemental
+      selection: none
+      excluded_reason: The contract test maps select no Cargo unit test under src/.
     integration:
       selection: contract-test-map
       evidence_role: contract
@@ -148,15 +122,6 @@ subjects:
       excluded_reason: This subject covers repository setup declarations; executing an installer and reading a published Release are outside this local contract.
 coverage_bindings:
   subject.logical-module-boundary.validation:
-    cargo-unit:
-      applicability: measurable
-      source_scope:
-        - src/**
-      exclusion_scope:
-        - tests/**
-        - examples/**
-        - sdd/**
-        - docs/**
     cargo-integration:
       applicability: measurable
       source_scope:

@@ -29,3 +29,38 @@ documents:
     accepted_digest:
       algorithm: sha256
       digest: e2ff26b1b7233f1371732bd0d40b485d810d4e701861b535ed9347ebf04577bb
+  ci-provider-release-publisher:
+    source:
+      kind: uri
+      value: https://raw.githubusercontent.com/a3-suite/a3-ci-github/4504947635f03b8a3846ff3ef2f59163a3bb94b2/actions/ci-release-publisher/README.md
+    accepted_digest:
+      algorithm: sha256
+      digest: 788010d1e0aad09768d6a3aa7e2708b5c87143393fdbbd09cd6d50c6827961f1
+  ci-provider-release-publication-contract:
+    source:
+      kind: uri
+      value: https://raw.githubusercontent.com/a3-suite/a3-ci-github/4504947635f03b8a3846ff3ef2f59163a3bb94b2/skills/ci-github/references/release-asset-publication-contract.reference.yml
+    accepted_digest:
+      algorithm: sha256
+      digest: e2f6c1e69e0dfd663c597ac0e41474566f5c214ff1dce4c436f1d4c4854dfa2c
+  ci-provider-release-skills-contract:
+    source:
+      kind: uri
+      value: https://raw.githubusercontent.com/a3-suite/a3-ci-github/4504947635f03b8a3846ff3ef2f59163a3bb94b2/skills/ci-github/references/release-skills-contract.reference.yml
+    accepted_digest:
+      algorithm: sha256
+      digest: eee424ea6b039e36e78eabb8f0aabbe2acd3e5aa31810f15bc7bb207e947c8bf
+  ci-provider-installer-manifest-contract:
+    source:
+      kind: uri
+      value: https://raw.githubusercontent.com/a3-suite/a3-ci-github/4504947635f03b8a3846ff3ef2f59163a3bb94b2/skills/ci-release-installer/references/installer-manifest-contract.reference.md
+    accepted_digest:
+      algorithm: sha256
+      digest: e359ebfbd142829b0ea1b484e8b47ebf344dd2d1f0003ebded2153c8335178c5
+  ci-provider-installer-state-machine:
+    source:
+      kind: uri
+      value: https://raw.githubusercontent.com/a3-suite/a3-ci-github/4504947635f03b8a3846ff3ef2f59163a3bb94b2/skills/ci-release-installer/references/installer-state-machine.reference.md
+    accepted_digest:
+      algorithm: sha256
+      digest: 07b571f2841b45d6118a346b5a956fa67beff002093be956f5bbec54ee23e780

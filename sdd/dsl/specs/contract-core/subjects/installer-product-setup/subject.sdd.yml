@@ -6,36 +6,28 @@ subject:
 contracts:
   - id: contract.installer.product-setup.consistency
     summary: installer assembly、platform manifests、利用者向け導入案内は同じ製品versionと導入経路を表す。
+    input_kind:
+      kind: environment-change
+      name: installer-setup-declaration
     inputs:
       - name: product_source
-        meaning: 公開するReleaseの製品version。installer設定と導入案内はこのversionを指す
-    observations:
-      - boundary: boundary.repository-source-configuration
-        summary: repositoryに宣言されたinstaller設定と利用者向け導入案内
-        surface: Cargo package version、installer assembly、platform manifests、README
-        fields:
-          - selector: installer.product_setup.package.release_version
-            meaning: Cargo packageに宣言された製品version
-          - selector: installer.product_setup.assembly.release_version
-            meaning: installer assemblyが共有wrapperの配布URLに指定する製品version
-          - selector: installer.product_setup.manifests.release_version
-            meaning: platform manifestsのrelease pathに指定された製品version
-          - selector: installer.product_setup.readme.release_version
-            meaning: READMEのinstaller download URLに指定された製品version
-          - selector: installer.product_setup.installation_guidance
-            meaning: repository root READMEにある導入案内
-          - selector: installer.product_setup.project_installer_runtime_assets_present
-            meaning: assemblyとmanifest以外に、provider所有のinstaller runtimeを置き換えるproject-owned実装資産が存在するときに真
+        meaning: 公開する Release の製品 version（release_version）。Cargo package に宣言した version とする
     guarantees:
-      - id: package-version-matches-release-version
-        claim: {field: installer.product_setup.package.release_version, equals_input: input.product_source.release_version}
       - id: assembly-version-matches-release-version
-        claim: {field: installer.product_setup.assembly.release_version, equals_input: input.product_source.release_version}
+        boundary: boundary.repository-source-configuration
+        statement: installer assembly が共有 wrapper の配布 URL に指定する製品 version が、release_version と等しい。
       - id: manifest-version-matches-release-version
-        claim: {field: installer.product_setup.manifests.release_version, equals_input: input.product_source.release_version}
+        boundary: boundary.repository-source-configuration
+        statement: 各 platform manifest の release path に指定された製品 version が、release_version と等しい。
       - id: readme-version-matches-release-version
-        claim: {field: installer.product_setup.readme.release_version, equals_input: input.product_source.release_version}
+        boundary: boundary.repository-source-configuration
+        statement: README の installer download URL に指定された製品 version が、release_version と等しい。
+      - id: manifest-declares-artifact-checksum
+        boundary: boundary.repository-source-configuration
+        statement: 各 platform manifest が、artifact の検証に使う sha256 の checksum の項目を宣言する。
       - id: installer-setup-configuration-consistent
-        claim: {field: installer.product_setup.installation_guidance, present: true}
+        boundary: boundary.repository-source-configuration
+        statement: repository root の README に導入案内がある。
       - id: project-installer-runtime-assets-are-absent
-        claim: {field: installer.product_setup.project_installer_runtime_assets_present, in: ['false']}
+        boundary: boundary.repository-source-configuration
+        statement: installer の構成に、assembly と platform manifest 以外の、provider 所有の installer runtime を置き換える project 所有の実装資産が無い。

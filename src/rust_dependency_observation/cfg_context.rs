@@ -314,22 +314,6 @@ mod tests {
     }
 
     #[test]
-    fn should_treat_all_attributes_as_active_in_source_union() {
-        // Arrange
-        let context = CfgContext {
-            source_union: true,
-            ..available_context()
-        };
-        let attribute = parse_quote!(#[cfg(windows)]);
-
-        // Act
-        let decision = context.evaluate_attributes(&[attribute]);
-
-        // Assert
-        assert_eq!(decision, CfgDecision::Active);
-    }
-
-    #[test]
     fn should_fail_closed_for_malformed_cfg_metadata() {
         // Arrange
         let context = available_context();

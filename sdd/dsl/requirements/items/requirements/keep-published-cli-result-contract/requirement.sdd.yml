@@ -1,0 +1,19 @@
+version: 1
+name: requirement
+requirements:
+  - requirement_id: keep-published-cli-result-contract
+    type: constraint
+    summary: 利用者が公開済みの値と順序で検証結果を処理できる
+    description: CLIの終了コードと検証結果の値・順序を、利用者の自動処理が依存できる形で保つ
+    rationale: 公開しているCLIの値と順序に利用者の継続的インテグレーションと結果の自動処理が依存するため、互換対象として利用者の指定で固定する
+    subject:
+      namespace: a3-rust-cruiser
+      key: logical-module-boundary-validation
+    priority: must
+    fit_criteria:
+      - 終了コードは、適合が0、非適合が1、解析未完了が2、不正な呼出し、不正な入力またはその他の実行失敗が3である
+      - JSON結果のschema_versionは、BoundaryPolicy入力では文字列"2"、resolved-implementation-attribution入力では文字列"3"である
+      - 検証条件と違反の重大度はerrorまたはwarningである
+      - 結果の要素は固定の比較順で並び、内部論理モジュールと影響し得るrule IDは識別子の昇順、artifact instance provenanceは順序付きである
+      - BoundaryPolicy入力では、解析問題のcodeは、analysis.unresolved-reference、analysis.unsupported-macro-expansion、analysis.unsupported-name-resolution、analysis.unsupported-syntax、analysis.unsupported-analysis-contextのいずれかである
+      - 解析問題の観測結果は、unresolved-dependency-candidate、dependency-neutral、analysis-context-unresolved、component-attribution-unresolvedのいずれかであり、dependency-neutralは予約値とする

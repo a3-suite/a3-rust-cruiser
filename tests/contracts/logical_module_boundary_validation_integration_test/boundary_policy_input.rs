@@ -39,6 +39,11 @@ fn should_public_resolved_implementation_attribution_is_accepted() {
         serde_json::json!(["crate"])
     );
     assert_eq!(
+        report["normalized_sdd_coverage"]["unresolved_modules"],
+        serde_json::json!([])
+    );
+    assert_provenance_artifacts(&report);
+    assert_eq!(
         report["analysis_context"]["include"],
         serde_json::json!(["crate"])
     );
@@ -79,6 +84,7 @@ fn should_public_resolved_attribution_accept_multiple_scopes_and_artifacts() {
     // Assert
     assert_eq!(report["decision"], "conformant");
     assert_eq!(artifacts.len(), 5);
+    assert_provenance_artifacts(&report);
     assert_eq!(
         report["normalized_sdd_coverage"]["covered_modules"],
         serde_json::json!(["crate", "crate::provider"])
@@ -130,6 +136,44 @@ fn should_public_resolved_attribution_is_indeterminate_when_unresolved() {
     assert_eq!(
         report["normalized_sdd_coverage"]["unresolved_modules"][0]["module_id"],
         "crate"
+    );
+    let unresolved = &report["normalized_sdd_coverage"]["unresolved_modules"][0];
+    assert_eq!(
+        unresolved["observed_file_paths"],
+        serde_json::json!(["src/main.rs"])
+    );
+    assert!(
+        unresolved["reason"]
+            .as_str()
+            .is_some_and(|reason| !reason.is_empty())
+    );
+}
+
+#[test]
+fn should_public_resolved_attribution_path_module_is_indeterminate() {
+    // Arrange
+    let fixture = TempFixture::new("resolved-attribution-public-path-module");
+    fixture.write(
+        "src/main.rs",
+        "#[path = \"restricted.rs\"]\nmod restricted;\nmod provider;\nfn main() {}\n",
+    );
+    fixture.write("src/restricted.rs", "use crate::provider::Thing;\n");
+    fixture.write("src/provider.rs", "pub struct Thing;\n");
+    let content = resolved_implementation_attribution(&fixture).replacen(
+        "component_dependencies: []",
+        "  - observed_file_path: src/restricted.rs\n    canonical_scope: fixture\n    component_id: application\n    element_id: restricted\n  - observed_file_path: src/provider.rs\n    canonical_scope: fixture\n    component_id: provider\n    element_id: provider\ncomponent_dependencies: []",
+        1,
+    );
+    fixture.write("resolved-implementation-attribution.sdd.yml", &content);
+
+    // Act
+    let report = completed_json(&run_resolved_attribution_check(&fixture, &[]), 2);
+
+    // Assert
+    assert_eq!(report["decision"], "indeterminate");
+    assert_eq!(
+        report["normalized_sdd_coverage"]["unresolved_modules"][0]["module_id"],
+        "crate::restricted"
     );
 }
 
@@ -377,6 +421,7 @@ fn should_malformed_resolved_attribution_report_its_path() {
         "resolved-implementation-attribution.sdd.yml",
         "not: [valid\n",
     );
+    fixture.write("Cargo.toml", "not valid TOML = [\n");
 
     // Act
     let output = run_resolved_attribution_check(&fixture, &[]);
@@ -453,5 +498,16 @@ fn should_invalid_boundary_policy_rules_are_rejected() {
             String::from_utf8_lossy(&output.stderr)
                 .contains(path.to_str().expect("policy path is UTF-8"))
         );
+    }
+}
+
+fn assert_provenance_artifacts(report: &Value) {
+    let artifacts = report["normalized_sdd_coverage"]["source_provenance"]["artifacts"]
+        .as_array()
+        .expect("provenance artifacts array");
+    assert!(!artifacts.is_empty());
+    for artifact in artifacts {
+        assert!(artifact["dsl_name"].is_string());
+        assert!(artifact["artifact_identity"]["axes"].is_object());
     }
 }

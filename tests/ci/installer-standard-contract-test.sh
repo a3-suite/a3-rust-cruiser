@@ -4,6 +4,8 @@ set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 
+# contract_id: contract.installer.product-setup.consistency
+# integration_id: installer-product-setup-consistency
 installer_standard_contract() {
 python3 - "$repository_root" <<'PY'
 import json
@@ -19,16 +21,8 @@ project_version = re.search(
 )
 assert project_version, "Cargo.toml package version is missing"
 release_version = project_version.group(1)
-verification = (root / "sdd/dsl/specs/contract-core/subjects/installer-product-setup/verifications.sdd.yml").read_text(encoding="utf-8")
-case_release_version = re.search(
-    r"(?m)^        release_version: (.+)$",
-    verification,
-)
-assert case_release_version, "installer contract case release version is missing"
-assert case_release_version.group(1) == release_version, "installer contract case version differs from Cargo.toml"
 assembly = json.loads((root / ".ci/installer/assembly.json").read_text(encoding="utf-8"))
 readme = (root / "README.md").read_text(encoding="utf-8")
-operations_guide = (root / "docs/operations/setup-release.md").read_text(encoding="utf-8")
 expected = {
     "linux-x86_64": (".ci/installer/manifests/linux-x86_64.json", "install-linux-x86_64.sh"),
     "macos-arm64": (".ci/installer/manifests/macos-arm64.json", "install-macos-arm64.sh"),
@@ -48,28 +42,6 @@ assert assembly["sharedWrapper"] == {
 assert "docs/operations/setup-release.md" in readme
 assert f"/download/v{release_version}/install.sh" in readme
 assert f"/download/v{release_version}/install.ps1" in readme
-assert "Windows PowerShell 5.1 以降" in readme
-windows_install_command = next(
-    (line.strip() for line in readme.splitlines() if line.strip().startswith("powershell ")),
-    None,
-)
-assert windows_install_command, "README Windows installation command is missing"
-assert "-ExecutionPolicy Bypass" in windows_install_command
-assert "-NoProfile" in windows_install_command
-assert re.search(r"(?<!\S)(?:-Command|-c)(?=\s)", windows_install_command)
-assert "irm " in windows_install_command and "| iex\"" in windows_install_command
-assert "~/.local/bin/a3-rust-cruiser" in readme
-assert 'export PATH="$HOME/.local/bin:$PATH"' in readme
-assert '$env:Path = "$env:LOCALAPPDATA\\Programs\\a3-suite\\a3-rust-cruiser\\bin;$env:Path"' in readme
-assert "a3-rust-cruiser --version" in readme
-assert "~/.local/share/a3-suite/a3-rust-cruiser/standalone" in readme
-assert "~/Library/Application Support/a3-suite/a3-rust-cruiser/standalone" in readme
-assert "%LOCALAPPDATA%\\a3-suite\\a3-rust-cruiser\\standalone" in readme
-assert "%LOCALAPPDATA%\\Programs\\a3-suite\\a3-rust-cruiser\\bin\\a3-rust-cruiser.exe" in readme
-assert "--source offline" in operations_guide
-assert "-Source offline" in operations_guide
-assert "/download/" not in operations_guide
-assert "pwsh -NoProfile -File" not in operations_guide
 
 for platform_id, (manifest_path, asset_name) in expected.items():
     declaration = assembly["platforms"][platform_id]
@@ -88,6 +60,7 @@ for platform_id, (manifest_path, asset_name) in expected.items():
     release_path = manifest["placement"]["releasePath"].rstrip("/\\").replace("\\", "/")
     assert release_path.rsplit("/", 1)[-1] == release_version
     assert manifest["activation"]["strategy"] == "active-pointer"
+    assert manifest["artifact"]["checksum"].startswith("sha256:")
     assert manifest["compatibility"]["requiredInstallerVersion"] == "2"
 
 installer_files = {
@@ -106,4 +79,49 @@ PY
 echo "standard installer contract tests passed"
 }
 
+# 導入文書の記述は契約の guarantee ではないため、写像した契約テストと分ける。
+installer_documentation_check() {
+python3 - "$repository_root" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+readme = (root / "README.md").read_text(encoding="utf-8")
+operations_guide = (root / "docs/operations/setup-release.md").read_text(encoding="utf-8")
+assert "Windows PowerShell 5.1 以降" in readme
+windows_install_command = next(
+    (line.strip() for line in readme.splitlines() if line.strip().startswith("powershell ")),
+    None,
+)
+assert windows_install_command, "README Windows installation command is missing"
+assert "-ExecutionPolicy Bypass" in windows_install_command
+assert "-NoProfile" in windows_install_command
+assert re.search(r"(?<!\S)(?:-Command|-c)(?=\s)", windows_install_command)
+assert "irm " in windows_install_command and "| iex\"" in windows_install_command
+assert "~/.local/bin/a3-rust-cruiser" in readme
+assert 'export PATH="$HOME/.local/bin:$PATH"' in readme
+assert '$env:Path = "$env:LOCALAPPDATA\\Programs\\a3-suite\\a3-rust-cruiser\\bin;$env:Path"' in readme
+assert "a3-rust-cruiser --version" in readme
+release_version = re.search(
+    r'^version = "([^"]+)"$',
+    (root / "Cargo.toml").read_text(encoding="utf-8"),
+    re.MULTILINE,
+).group(1)
+assert set(re.findall(r"gh release download 'v([^']+)'", readme)) == {release_version}
+assert set(re.findall(r"a3-rust-cruiser-(\d[\d.]*\d)-(?:linux|macos|windows)", readme)) == {release_version}
+assert "~/.local/share/a3-suite/a3-rust-cruiser/standalone" in readme
+assert "~/Library/Application Support/a3-suite/a3-rust-cruiser/standalone" in readme
+assert "%LOCALAPPDATA%\\a3-suite\\a3-rust-cruiser\\standalone" in readme
+assert "%LOCALAPPDATA%\\Programs\\a3-suite\\a3-rust-cruiser\\bin\\a3-rust-cruiser.exe" in readme
+assert "--source offline" in operations_guide
+assert "-Source offline" in operations_guide
+assert "/download/" not in operations_guide
+assert "pwsh -NoProfile -File" not in operations_guide
+PY
+
+echo "installer documentation checks passed"
+}
+
 installer_standard_contract
+installer_documentation_check

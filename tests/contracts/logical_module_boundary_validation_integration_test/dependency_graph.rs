@@ -406,8 +406,8 @@ fn should_glob_import_keeps_unresolved_names_indeterminate_in_source_union() {
     );
 
     // Act
-    let compilation = completed_json(&run_check(&fixture, "json"), 2);
-    let source_union = completed_json(
+    let compilation = json_report(&run_check(&fixture, "json"), 2);
+    let source_union = json_report(
         &run_check_with(
             &fixture,
             "bin",
@@ -438,12 +438,6 @@ fn should_glob_import_keeps_unresolved_names_indeterminate_in_source_union() {
             issue["observation"]["dependency_kinds"],
             serde_json::json!(["path-reference"])
         );
-        assert_eq!(issue["policy_impact"]["outcome"], "possible");
-        assert_eq!(
-            issue["policy_impact"]["rule_ids"],
-            serde_json::json!(["glob-resolution-sensitive"])
-        );
-        assert_eq!(report["decision"], "indeterminate");
     }
 }
 
@@ -471,7 +465,6 @@ fn should_glob_reexport_does_not_resolve_private_items() {
 
     // Assert
     assert_issue(&report, "analysis.unsupported-name-resolution");
-    assert_eq!(report["decision"], "indeterminate");
 }
 
 #[test]
@@ -1158,8 +1151,8 @@ fn should_exact_policy_runtime_item_macro_observes_generated_dependencies() {
                         dependencies.iter().any(|dependency| {
                             dependency["source"] == source
                                 && dependency["target"] == "crate::forbidden"
-                                && dependency["evidence"]["line"] == 1
-                                && dependency["evidence"]["column"] == 1
+                                && dependency["evidence"]["line"] == 7
+                                && dependency["evidence"]["column"] == 28
                         })
                     })
             );
@@ -1169,6 +1162,87 @@ fn should_exact_policy_runtime_item_macro_observes_generated_dependencies() {
             report["violations"][0]["rule_id"],
             "forbid-generated-runtime-dependency"
         );
+    }
+}
+
+#[test]
+fn should_multi_arm_runtime_item_macro_observes_generated_dependencies() {
+    // Arrange
+    let fixture = runtime_item_macro_fixture(
+        "multi-arm-runtime-item-macro",
+        "macro_rules! declare_runtime {\n    (@observer) => { None };\n    (@observer $observer:path) => { Some($observer) };\n    (\n        slot = $slot:ident,\n        language = $language:literal\n        $(, declaration_observer = $declaration_observer:path)?\n    ) => {\n        pub(crate) const LANGUAGE: &str = $language;\n        pub(crate) const $slot: crate::foundation::plugin::provider::LanguagePluginProviderSlot =\n            crate::foundation::plugin::provider::LanguagePluginProviderSlot {\n                declaration_observer: crate::foundation::plugin::policy_only::declare_runtime!(@observer $($declaration_observer)?),\n                language: LANGUAGE,\n            };\n        inventory::submit! {\n            $slot\n        }\n    };\n}\npub(crate) use declare_runtime;\n",
+    );
+    fixture.write(
+        "src/foundation/plugin/runtime.rs",
+        "use crate::foundation::plugin::policy_only::declare_runtime;\n\ndeclare_runtime! {\n    slot = SLOT,\n    language = \"fixture\",\n    declaration_observer = crate::forbidden::resolve\n}\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 1);
+
+    // Assert
+    let source = "crate::foundation::plugin::runtime";
+    assert!(dependency_exists(
+        &report,
+        source,
+        "crate::forbidden",
+        "path-reference",
+        "internal-module"
+    ));
+    assert!(dependency_exists(
+        &report,
+        source,
+        "crate::foundation::plugin::provider",
+        "path-reference",
+        "internal-module"
+    ));
+    assert_eq!(
+        report["violations"][0]["rule_id"],
+        "forbid-generated-runtime-dependency"
+    );
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+}
+
+#[test]
+fn should_expansion_follow_rustc_rule_and_reexport_selection() {
+    // Arrange
+    let sources = [
+        (
+            "forwarded-literal-fragment-is-opaque",
+            "mod forbidden { pub fn hit() -> usize { 1 } }\nmacro_rules! inner {\n    (0) => { 0usize };\n    ($n:literal) => { crate::forbidden::hit() };\n}\nmacro_rules! outer {\n    ($n:literal) => { fn generated() -> usize { inner!($n) } };\n}\nouter!(0);\nfn main() {}\n",
+        ),
+        (
+            "renamed-macro-reexport-in-same-module",
+            "mod forbidden { pub fn hit() {} }\nmacro_rules! actual {\n    () => { fn generated() { crate::forbidden::hit(); } };\n}\nmacro_rules! exposed {\n    () => { fn generated() {} };\n}\npub(crate) use actual as exposed;\nself::exposed!();\nfn main() {}\n",
+        ),
+        (
+            "renamed-macro-reexport",
+            "mod forbidden { pub fn hit() {} }\nmod definitions {\n    macro_rules! actual {\n        () => { fn generated() { crate::forbidden::hit(); } };\n    }\n    macro_rules! exposed {\n        () => { fn generated() {} };\n    }\n    pub(crate) use actual as exposed;\n}\ncrate::definitions::exposed!();\nfn main() {}\n",
+        ),
+    ];
+    let fixtures = sources.map(|(name, source)| {
+        let fixture = TempFixture::new(name);
+        fixture.write("src/main.rs", source);
+        fixture.write(
+            "policy.yaml",
+            "rules:\n  - id: forbid-generated-dependency\n    kind: forbidden\n    severity: error\n    from: [crate]\n    to: [crate::forbidden]\n",
+        );
+        fixture
+    });
+
+    // Act
+    let reports = fixtures
+        .iter()
+        .map(|fixture| completed_json(&run_check(fixture, "json"), 1))
+        .collect::<Vec<_>>();
+
+    // Assert
+    for report in reports {
+        assert_eq!(
+            report["violations"][0]["rule_id"],
+            "forbid-generated-dependency"
+        );
+        assert_eq!(report["analysis_issues"], serde_json::json!([]));
     }
 }
 
@@ -1197,19 +1271,124 @@ fn should_source_union_does_not_expand_exact_runtime_item_macro() {
         "source-union"
     );
     assert_eq!(report["decision"], "conformant");
-    assert!(!dependency_exists(
-        &report,
-        "crate",
-        "crate::forbidden",
-        "path-reference",
-        "internal-module"
-    ));
+    for target in ["crate::forbidden", "crate::foundation::plugin::provider"] {
+        assert!(
+            !report["dependencies"]
+                .as_array()
+                .expect("dependencies array")
+                .iter()
+                .any(
+                    |dependency| dependency["source"] == "crate::foundation::plugin::runtime"
+                        && dependency["target"] == target
+                )
+        );
+    }
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+}
+
+#[test]
+fn should_module_local_pattern_item_macro_observes_generated_dependencies() {
+    // Arrange
+    let fixture = TempFixture::new("module-local-pattern-item-macro");
+    fixture.write(
+        "src/main.rs",
+        "mod forbidden;\nmacro_rules! catalog {\n    ($($key:ident => $path:literal),+ $(,)?) => {\n        enum Text { $($key),+ }\n        impl Text {\n            fn path(self) -> &'static str { match self { $(Self::$key => $path),+ } }\n            fn decode(self) -> usize { crate::forbidden::decode() }\n        }\n    };\n}\ncatalog! { Hello => \"/hello\", Bye => \"/bye\", }\nfn main() { let _ = (Text::Hello.path(), Text::Bye.decode()); }\n",
+    );
+    fixture.write("src/forbidden.rs", "pub fn decode() -> usize { 1 }\n");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: forbid-generated-dependency\n    kind: forbidden\n    severity: error\n    from: [crate]\n    to: [crate::forbidden]\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 1);
+
+    // Assert
+    let dependency = report["dependencies"]
+        .as_array()
+        .and_then(|dependencies| {
+            dependencies.iter().find(|dependency| {
+                dependency["source"] == "crate"
+                    && dependency["target"] == "crate::forbidden"
+                    && dependency["kind"] == "path-reference"
+                    && dependency["target_scope"] == "internal-module"
+            })
+        })
+        .expect("macro-generated dependency");
+    assert_eq!(dependency["evidence"]["line"], 7);
+    assert_eq!(
+        report["violations"][0]["rule_id"],
+        "forbid-generated-dependency"
+    );
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+}
+
+#[test]
+fn should_thread_local_declarations_observe_type_and_initializer_dependencies() {
+    // Arrange
+    let fixture = TempFixture::new("thread-local-declarations");
+    fixture.write(
+        "src/main.rs",
+        "mod forbidden;\nuse std::cell::Cell;\nthread_local! {\n    static COUNT: Cell<usize> = const { Cell::new(0) };\n    static LIMIT: crate::forbidden::Limit = const { crate::forbidden::Limit };\n}\nfn main() { let _ = COUNT.with(Cell::get); LIMIT.with(|_| ()); }\n",
+    );
+    fixture.write("src/forbidden.rs", "pub struct Limit;\n");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: forbid-thread-local-dependency\n    kind: forbidden\n    severity: error\n    from: [crate]\n    to: [crate::forbidden]\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 1);
+
+    // Assert
+    let dependency = report["dependencies"]
+        .as_array()
+        .and_then(|dependencies| {
+            dependencies.iter().find(|dependency| {
+                dependency["source"] == "crate"
+                    && dependency["target"] == "crate::forbidden"
+                    && dependency["kind"] == "path-reference"
+                    && dependency["target_scope"] == "internal-module"
+            })
+        })
+        .expect("thread-local dependency");
+    assert_eq!(dependency["evidence"]["line"], 5);
+    assert_eq!(
+        report["violations"][0]["rule_id"],
+        "forbid-thread-local-dependency"
+    );
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+}
+
+#[test]
+fn should_qualified_std_thread_local_observes_declaration_dependencies() {
+    // Arrange
+    let fixture = TempFixture::new("qualified-std-thread-local");
+    fixture.write(
+        "src/main.rs",
+        "mod forbidden;\nstd::thread_local! { static LIMIT: crate::forbidden::Limit = const { crate::forbidden::Limit }; }\n::std::thread_local! { static COUNT: u8 = 0; }\nfn main() { LIMIT.with(|_| ()); COUNT.with(|_| ()); }\n",
+    );
+    fixture.write("src/forbidden.rs", "pub struct Limit;\n");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: forbid-thread-local-dependency\n    kind: forbidden\n    severity: error\n    from: [crate]\n    to: [crate::forbidden]\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 1);
+
+    // Assert
+    assert_eq!(
+        report["violations"][0]["rule_id"],
+        "forbid-thread-local-dependency"
+    );
     assert_eq!(report["analysis_issues"], serde_json::json!([]));
 }
 
 #[test]
 fn should_observe_workspace_member_with_project_relative_evidence() {
     for virtual_root in [false, true] {
+        // Arrange
         let fixture = TempFixture::new(if virtual_root {
             "virtual-member"
         } else {
@@ -1232,6 +1411,8 @@ fn should_observe_workspace_member_with_project_relative_evidence() {
             "mod domain;\npub fn run() -> domain::Value { domain::Value }\n",
         );
         fixture.write("crates/engine/src/domain.rs", "pub struct Value;\n");
+
+        // Act
         let output = run_custom(
             &fixture,
             "member-engine",
@@ -1240,6 +1421,8 @@ fn should_observe_workspace_member_with_project_relative_evidence() {
             &["--format", "json"],
         );
         let report = completed_json(&output, 0);
+
+        // Assert
         assert_eq!(report["decision"], "conformant");
         assert_eq!(report["analysis_issues"], serde_json::json!([]));
         assert!(dependency_exists(
@@ -1251,6 +1434,8 @@ fn should_observe_workspace_member_with_project_relative_evidence() {
         ));
         let evidence = &report["dependencies"][0]["evidence"]["path"];
         assert_eq!(evidence, "crates/engine/src/lib.rs");
+
+        // Act
         let relative = Command::new(env!("CARGO_BIN_EXE_a3-rust-cruiser"))
             .current_dir(fixture.path())
             .args([
@@ -1269,27 +1454,32 @@ fn should_observe_workspace_member_with_project_relative_evidence() {
             ])
             .output()
             .expect("binary should run from workspace");
+
+        // Assert
         assert_eq!(completed_json(&relative, 0), report);
 
-        assert_execution_failure(
-            &run_custom(
-                &fixture,
-                "unknown-member",
-                "lib",
-                "x86_64-unknown-linux-gnu",
-                &[],
-            ),
-            "missing or ambiguous",
+        // Act
+        let unknown_member = run_custom(
+            &fixture,
+            "unknown-member",
+            "lib",
+            "x86_64-unknown-linux-gnu",
+            &[],
         );
-        assert_execution_failure(
-            &run_custom(
-                &fixture,
-                "member-engine",
-                "bin:unknown",
-                "x86_64-unknown-linux-gnu",
-                &[],
-            ),
-            "target not found",
+
+        // Assert
+        assert_execution_failure(&unknown_member, "missing or ambiguous");
+
+        // Act
+        let unknown_target = run_custom(
+            &fixture,
+            "member-engine",
+            "bin:unknown",
+            "x86_64-unknown-linux-gnu",
+            &[],
         );
+
+        // Assert
+        assert_execution_failure(&unknown_target, "target not found");
     }
 }

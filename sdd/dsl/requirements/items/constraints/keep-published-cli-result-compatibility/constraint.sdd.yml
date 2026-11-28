@@ -1,0 +1,12 @@
+version: 1
+name: constraint
+constraint_id: keep-published-cli-result-compatibility
+summary: 公開しているCLIの結果の互換性を保つ
+scope:
+  namespace: a3-rust-cruiser
+  key: logical-module-boundary-validation
+rule: 公開している終了コードと検証結果の値と順序を、互換性のない形で変えない
+rationale: 利用者の継続的インテグレーションと自動処理が、同じ値と順序を前提にするため
+violation_impact: 利用者の判定や結果の処理が、失敗するか誤った結果になる
+related_requirements:
+  - keep-published-cli-result-contract

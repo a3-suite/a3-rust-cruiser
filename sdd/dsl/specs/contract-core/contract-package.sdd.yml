@@ -8,6 +8,3 @@ subject_scopes:
 environment_ref:
   environment_id: project-contract-environment
   path: environments/project.sdd.yml
-validator_profile_ref:
-  profile_id: logical-module-boundary-validator-profile
-  path: validator-profiles/logical-module-boundary.sdd.yml
