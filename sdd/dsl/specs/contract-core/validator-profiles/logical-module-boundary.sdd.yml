@@ -1,5 +1,0 @@
-version: 1
-name: contract-core-validator-profile
-profile_id: logical-module-boundary-validator-profile
-claims: [present, in, equals_input]
-conditions: [input]
