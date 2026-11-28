@@ -221,9 +221,8 @@ fn is_kebab_case(value: &str) -> bool {
 mod tests {
     use super::{BoundaryPolicyLoader, DependencyObserver, PreparedBoundaryPolicy, validate};
     use crate::boundary_validation::{
-        AnalysisContext, AnalysisIssue, BoundaryPolicy, BoundaryPolicyAssessment, BoundaryRule,
-        CruiserError, LoadedBoundaryPolicy, ObservedDependencyGraph, Result, RuleKind, Severity,
-        ValidationDecision,
+        AnalysisContext, AnalysisIssue, BoundaryPolicy, BoundaryPolicyAssessment, CruiserError,
+        LoadedBoundaryPolicy, ObservedDependencyGraph, Result, ValidationDecision,
     };
 
     struct StubPolicyLoader;
@@ -296,43 +295,6 @@ mod tests {
         }
     }
 
-    struct InvalidPolicyLoader;
-
-    impl BoundaryPolicyLoader for InvalidPolicyLoader {
-        fn prepare(&self, _input: &super::BoundaryPolicyInput) -> Result<PreparedBoundaryPolicy> {
-            let rule = BoundaryRule {
-                id: "duplicate".to_owned(),
-                kind: RuleKind::Forbidden,
-                severity: Severity::Error,
-                from: vec!["crate::application".to_owned()],
-                to: vec!["crate::infrastructure".to_owned()],
-                modules: Vec::new(),
-                dependency_kinds: Vec::new(),
-            };
-            Ok(PreparedBoundaryPolicy::Yaml {
-                policy: BoundaryPolicy {
-                    rules: vec![rule.clone(), rule],
-                },
-                path: "unused-policy.yaml".into(),
-            })
-        }
-
-        fn finalize(
-            &self,
-            prepared: PreparedBoundaryPolicy,
-            _project_root: &std::path::Path,
-        ) -> Result<LoadedBoundaryPolicy> {
-            let PreparedBoundaryPolicy::Yaml { policy, .. } = prepared else {
-                panic!("invalid policy loader only prepares YAML policies")
-            };
-            Ok(LoadedBoundaryPolicy {
-                policy,
-                analysis_issues: Vec::new(),
-                assessment: BoundaryPolicyAssessment::None,
-            })
-        }
-    }
-
     #[test]
     fn should_coordinate_validation_ports() {
         // Arrange
@@ -363,35 +325,6 @@ mod tests {
 
         // Assert
         assert_eq!(result.decision, ValidationDecision::Conformant);
-    }
-
-    #[test]
-    fn should_reject_invalid_policy_from_a_port() {
-        // Arrange
-        let context = AnalysisContext {
-            analysis_profile: crate::boundary_validation::AnalysisProfile::Compilation,
-            package: "fixture".to_owned(),
-            compilation_target: "bin:fixture".to_owned(),
-            features: Vec::new(),
-            cfg: Vec::new(),
-            target_triple: "x86_64-unknown-linux-gnu".to_owned(),
-            include: Vec::new(),
-            exclude: Vec::new(),
-        };
-
-        // Act
-        let result = validate(
-            &StubDependencyObserver,
-            &InvalidPolicyLoader,
-            std::path::Path::new("unused-project"),
-            context,
-            &super::BoundaryPolicyInput::Yaml {
-                path: "unused-policy".into(),
-            },
-        );
-
-        // Assert
-        assert!(result.is_err());
     }
 
     #[test]

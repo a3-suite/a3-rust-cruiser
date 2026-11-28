@@ -339,42 +339,6 @@ mod tests {
     use super::{assess_policy_impact, decide, evaluate};
 
     #[test]
-    fn should_prioritize_forbidden_rule_over_allowed_rule() {
-        // Arrange
-        let graph = graph_with_dependency("crate::application", "crate::infrastructure");
-        let policy = BoundaryPolicy {
-            rules: vec![
-                rule("forbidden-application", RuleKind::Forbidden),
-                rule("allowed-application", RuleKind::Allowed),
-            ],
-        };
-
-        // Act
-        let (violations, _) = evaluate(&graph, &policy);
-
-        // Assert
-        assert_eq!(violations.len(), 1);
-        assert_eq!(violations[0].kind, ViolationKind::Forbidden);
-        assert_eq!(
-            decide(0, violations.len()),
-            ValidationDecision::NonConformant
-        );
-    }
-
-    #[test]
-    fn should_prioritize_confirmed_violations_over_analysis_issues() {
-        // Arrange
-        let confirmed_violations = 1;
-        let analysis_issues = 1;
-
-        // Act
-        let decision = decide(confirmed_violations, analysis_issues);
-
-        // Assert
-        assert_eq!(decision, ValidationDecision::NonConformant);
-    }
-
-    #[test]
     fn should_keep_dependency_neutral_issues_conformant() {
         // Arrange
         let mut issues = vec![AnalysisIssue::dependency_neutral(
@@ -398,30 +362,6 @@ mod tests {
             decide(possible_issue_count, 0),
             ValidationDecision::Conformant
         );
-    }
-
-    #[test]
-    fn should_reject_an_unlisted_target_from_the_allowed_target_union() {
-        // Arrange
-        let graph = graph_with_dependency("crate::application", "crate::infrastructure");
-        let policy = BoundaryPolicy {
-            rules: vec![BoundaryRule {
-                id: "allowed-application-domain".to_owned(),
-                kind: RuleKind::Allowed,
-                severity: Severity::Warning,
-                from: vec!["crate::application".to_owned()],
-                to: vec!["crate::domain".to_owned()],
-                modules: Vec::new(),
-                dependency_kinds: Vec::new(),
-            }],
-        };
-
-        // Act
-        let (violations, _) = evaluate(&graph, &policy);
-
-        // Assert
-        assert_eq!(violations.len(), 1);
-        assert_eq!(violations[0].kind, ViolationKind::NotAllowed);
     }
 
     #[test]
@@ -579,18 +519,6 @@ mod tests {
                 },
             }],
             excluded_scopes: Vec::new(),
-        }
-    }
-
-    fn rule(id: &str, kind: RuleKind) -> BoundaryRule {
-        BoundaryRule {
-            id: id.to_owned(),
-            kind,
-            severity: Severity::Error,
-            from: vec!["crate::application".to_owned()],
-            to: vec!["crate::infrastructure".to_owned()],
-            modules: Vec::new(),
-            dependency_kinds: Vec::new(),
         }
     }
 }

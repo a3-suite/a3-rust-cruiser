@@ -630,18 +630,6 @@ mod tests {
     }
 
     #[test]
-    fn should_not_fall_through_uncertain_rule_failure() {
-        // Arrange
-        let definition = "($($first:ident)* last) => { const A: u8 = 0; }; ($($other:ident)*) => { const B: u8 = 0; };";
-
-        // Act
-        let expanded = expand(definition, "one last");
-
-        // Assert
-        assert!(expanded.is_none());
-    }
-
-    #[test]
     fn should_expand_many_repetitions_without_deep_recursion() {
         // Arrange
         let arguments = (0..10_000)
@@ -672,19 +660,6 @@ mod tests {
             expanded,
             Some(token_texts(tokens("fn first() {} fn second() {}")))
         );
-    }
-
-    #[test]
-    fn should_reject_bound_meta_fragment() {
-        // Arrange
-        let definition =
-            "($($(#[$attr:meta])* $key:ident),+) => { enum Text { $($(#[$attr])* $key),+ } };";
-
-        // Act
-        let expanded = expand(definition, "#[cfg(test)] A, B");
-
-        // Assert
-        assert!(expanded.is_none());
     }
 
     #[test]

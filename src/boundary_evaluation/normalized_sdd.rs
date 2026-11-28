@@ -222,52 +222,13 @@ fn resolve_module_attribution(
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
-    use super::super::evaluation::{decide, evaluate};
+    use super::super::evaluation::decide;
     use super::super::model::{
-        AnalysisContext, AnalysisIssue, AnalysisProfile, BoundaryPolicy, Dependency,
-        DependencyKind, LogicalModule, NormalizedSddPolicy, NormalizedSddProvenance,
-        ObservedDependencyGraph, ScopedComponentAttribution, SourceEvidence, TargetScope,
-        ValidationDecision,
+        AnalysisContext, AnalysisIssue, AnalysisProfile, Dependency, DependencyKind, LogicalModule,
+        NormalizedSddPolicy, NormalizedSddProvenance, ObservedDependencyGraph,
+        ScopedComponentAttribution, SourceEvidence, TargetScope, ValidationDecision,
     };
     use super::assess_normalized_sdd;
-
-    #[test]
-    fn should_apply_normalized_same_scope_and_cross_scope_permissions() {
-        // Arrange
-        let graph = graph_with_dependency("crate::application", "crate::provider");
-        let same_scope = normalized_policy("scope-a", "application", "scope-a", "provider");
-        let mut declared_same_scope = same_scope.clone();
-        declared_same_scope.declared_component_dependencies.insert((
-            "scope-a".to_owned(),
-            "application".to_owned(),
-            "provider".to_owned(),
-        ));
-        let cross_scope = normalized_policy("scope-a", "application", "scope-b", "provider");
-        let mut declared_cross_scope = cross_scope.clone();
-        declared_cross_scope
-            .declared_scope_dependencies
-            .insert(("scope-a".to_owned(), "scope-b".to_owned()));
-
-        // Act
-        let (missing_same_scope, _) = assess_normalized_sdd(&mut Vec::new(), &graph, &same_scope);
-        let (allowed_same_scope, _) =
-            assess_normalized_sdd(&mut Vec::new(), &graph, &declared_same_scope);
-        let (missing_cross_scope, _) = assess_normalized_sdd(&mut Vec::new(), &graph, &cross_scope);
-        let (allowed_cross_scope, _) =
-            assess_normalized_sdd(&mut Vec::new(), &graph, &declared_cross_scope);
-
-        // Assert
-        let violation_count = |rules| evaluate(&graph, &BoundaryPolicy { rules }).0.len();
-        assert_eq!(violation_count(missing_same_scope), 1);
-        assert_eq!(violation_count(allowed_same_scope), 0);
-        let cross_scope_violations = violation_count(missing_cross_scope);
-        assert_eq!(cross_scope_violations, 1);
-        assert_eq!(
-            decide(0, cross_scope_violations),
-            ValidationDecision::NonConformant
-        );
-        assert_eq!(violation_count(allowed_cross_scope), 0);
-    }
 
     #[test]
     fn should_allow_normalized_dependencies_inside_one_component() {

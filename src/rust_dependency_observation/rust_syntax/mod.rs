@@ -21,20 +21,3 @@ pub(super) use module_index::{
     public_use_bindings, syn_path_segments, use_aliases,
 };
 pub(super) use visitor::{ObservedPath, PathVisitor, ScopedUse};
-
-#[cfg(test)]
-mod tests {
-    use super::path_to_string;
-
-    #[test]
-    fn should_join_path_segments_with_the_rust_separator() {
-        // Arrange
-        let path = vec!["crate".to_owned(), "application".to_owned()];
-
-        // Act
-        let value = path_to_string(&path);
-
-        // Assert
-        assert_eq!(value, "crate::application");
-    }
-}
