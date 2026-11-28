@@ -36,7 +36,7 @@ Rust の意味解析、境界評価、CLI や Cargo との接続を別 bounded c
 | `AnalysisContext` | package、target、feature、`cfg`、target triple を含む解析条件 | 単なる実行時オプション一覧 |
 | `LogicalModule` | Rust の名前空間上のモジュール | ファイル、ディレクトリ、Cargo package |
 | `ModuleDeclaration` | `mod` による包含宣言 | 利用依存 |
-| `DependencyEdge` | ある論理モジュールから別の論理モジュールへの意味的参照 | モジュール包含 |
+| `Dependency` | ある論理モジュールから別の論理モジュールへの意味的参照 | モジュール包含 |
 | `DependencyKind` | 通常参照、import、re-export など依存の意味分類 | ソース構文の表記差だけによる分類 |
 | `ObservedDependencyGraph` | 特定の `AnalysisContext` で観測されたモジュールと依存辺の不変 snapshot | ファイル一覧、Cargo package graph |
 | `BoundaryPolicy` | 依存方向の許可、禁止、循環条件を表す判断規則 | CLI 設定形式 |
@@ -46,43 +46,6 @@ Rust の意味解析、境界評価、CLI や Cargo との接続を別 bounded c
 | `ValidationDecision` | 適合性に関する最終判断 | process の終了コード |
 
 分析時に候補とした `ValidationDecision` の状態と外部表現は、昇格済みの契約条項と CLI 仕様を参照する。
-
-## Domain model 候補
-
-MVP は永続的な lifecycle を持つ業務 entity を必要としない。解析入力、snapshot、判定結果を value object として扱い、entity、repository、domain event を形式のために導入しない。
-
-Value object 候補:
-
-- `AnalysisContext`
-- `LogicalModuleId`
-- `DependencyEdge`
-- `SourceEvidence`
-- `ObservedDependencyGraph`
-- `BoundaryRuleId`
-- `BoundaryViolation`
-- `AnalysisIssue`
-- `ValidationDecision`
-
-Policy または domain service 候補:
-
-- `ClassifyDependency`
-- `EvaluateBoundaryPolicy`
-- `DetectDependencyCycles`
-- `DecideValidationOutcome`
-
-Application use case:
-
-- `ValidateLogicalModuleBoundaries`
-
-Port 候補:
-
-- `ObserveRustDependencies`
-- `LoadBoundaryPolicy`
-
-Adapter 候補:
-
-- inbound: CLI、CI
-- outbound: Cargo metadata、Rust 意味解析器、ファイルシステム、境界ポリシー入力
 
 ## 昇格済みの判断
 

@@ -17,7 +17,7 @@ canonical preset `quality-gate`、`release-request`（tag variant）、`release-
 - owner: release maintainers
 - 正本・検証導線: `Cargo.toml`、`rust-toolchain.toml`、`.ci/platform-manifest.yml`、`.ci/ci-assets.lock.json`、`.ci/provider-action-pins.yml`、`.ci/installer/assembly.json`、`.ci/installer/manifests/`、`.ci/release-skills.json`、`tests/ci/`
 - 検証証跡: `actionlint`、CI 用 `a3-lint`、provider preflight、`tests/ci/run-ci-contract-tests.sh`、`a3-sdd sdd check` をローカル実行する。Hosted runner と required check・Repository 権限はリリース前に GitHub 側で確認し、Release asset の remote readback は公開後に確認する。
-- 更新・撤去条件: manifest、Rust toolchain、runner、Action SHA、provider revision、installer 配布経路を変更するときに宣言・lock・契約検証を同時に更新する。製品 version を更新するときは各 manifest の release path、`.ci/installer/assembly.json` の共有 wrapper URL、`README.md` の製品 version・導入手順、`docs/operations/setup-release.md` の導入手順を揃える。公開スキルの構成を変更するときは `.ci/release-skills.json` の `include`・`requiredFiles` を揃える。Release asset 経路を撤去するときは利用者向け導線も更新する。
+- 更新・撤去条件: manifest、Rust toolchain、runner、Action SHA、provider revision、installer 配布経路を変更するときに宣言・lock・契約検証を同時に更新する。製品 version を更新するときは各 manifest の release path、`.ci/installer/assembly.json` の共有 wrapper URL、`README.md` の製品 version・導入手順を揃える。公開スキルの構成を変更するときは `.ci/release-skills.json` の `include`・`requiredFiles` を揃える。Release asset 経路を撤去するときは利用者向け導線も更新する。
 
 ## 自由記述（標準からの差異がある場合のみ）
 
