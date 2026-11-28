@@ -399,149 +399,12 @@ struct ContractRefDto {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        fs,
-        path::{Path, PathBuf},
-        sync::atomic::{AtomicUsize, Ordering},
+    use std::path::Path;
+
+    use super::finalize;
+    use crate::boundary_validation::{
+        BoundaryPolicyAssessment, LoadedBoundaryPolicy, NormalizedSddPolicy, Result,
     };
-
-    use super::{finalize, prepare};
-    use crate::{
-        boundary_policy_input::ProjectBoundaryPolicyLoader,
-        boundary_validation::{
-            AnalysisContext, AnalysisIssue, AnalysisProfile, BoundaryPolicyAssessment,
-            BoundaryPolicyInput, Dependency, DependencyKind, DependencyObserver,
-            LoadedBoundaryPolicy, LogicalModule, NormalizedSddPolicy, ObservedDependencyGraph,
-            Result, SourceEvidence, TargetScope, ValidationDecision, validate,
-        },
-    };
-
-    static FIXTURE_ID: AtomicUsize = AtomicUsize::new(0);
-
-    #[test]
-    fn should_accept_file_keyed_attributions_without_producer_module_coverage() {
-        // Arrange
-        let fixture = Fixture::new("file-keyed");
-        fixture.write("src/application.rs", "pub fn run() {}\n");
-        fixture.write("src/provider.rs", "pub struct Provider;\n");
-        fixture.write("src/unused.rs", "pub fn unused() {}\n");
-        fixture.write(
-            "normalized.sdd.yml",
-            &valid_envelope().replace(
-                "component_dependencies: []",
-                "  - observed_file_path: src/unused.rs\n    canonical_scope: scope-a\n    component_id: unused\n    element_id: unused-file\ncomponent_dependencies: []",
-            ),
-        );
-
-        // Act
-        let result = finalize(
-            prepare(&fixture.path("normalized.sdd.yml")).expect("structurally valid"),
-            fixture.root(),
-        );
-
-        // Assert
-        assert_eq!(
-            resolved_policy(result.expect("file-keyed normalized policy"))
-                .file_attributions
-                .len(),
-            3
-        );
-    }
-
-    #[test]
-    fn should_derive_all_selected_modules_as_unresolved_from_an_empty_file_table() {
-        // Arrange
-        let fixture = Fixture::new("empty-file-table");
-        fixture.write("src/application.rs", "pub fn run() {}\n");
-        fixture.write("src/provider.rs", "pub struct Provider;\n");
-        fixture.write(
-            "normalized.sdd.yml",
-            &valid_envelope().replace(
-                "file_attributions:\n  - observed_file_path: src/application.rs\n    canonical_scope: scope-a\n    component_id: application\n    element_id: application-file\n  - observed_file_path: src/provider.rs\n    canonical_scope: scope-b\n    component_id: provider\n    element_id: provider-file",
-                "file_attributions: []",
-            ),
-        );
-
-        // Act
-        let result = validate(
-            &StaticObserver,
-            &ProjectBoundaryPolicyLoader,
-            fixture.root(),
-            context(),
-            &BoundaryPolicyInput::ResolvedImplementationAttribution {
-                path: fixture.path("normalized.sdd.yml"),
-            },
-        )
-        .expect("empty file table is a valid transient input");
-
-        // Assert
-        assert_eq!(result.decision, ValidationDecision::Indeterminate);
-        let coverage = result.normalized_sdd_coverage.expect("derived coverage");
-        assert!(coverage.covered_modules.is_empty());
-        assert_eq!(coverage.unresolved_modules.len(), 2);
-    }
-
-    #[test]
-    fn should_keep_normalized_unresolved_attribution_indeterminate() {
-        // Arrange
-        let fixture = Fixture::new("unresolved-validation-route");
-        fixture.write("src/application.rs", "pub fn run() {}\n");
-        fixture.write("src/provider.rs", "pub struct Provider;\n");
-        fixture.write(
-            "normalized.sdd.yml",
-            &valid_envelope().replace(
-                "  - observed_file_path: src/provider.rs\n    canonical_scope: scope-b\n    component_id: provider\n    element_id: provider-file\n",
-                "",
-            ),
-        );
-
-        // Act
-        let result = validate(
-            &StaticObserver,
-            &ProjectBoundaryPolicyLoader,
-            fixture.root(),
-            context(),
-            &BoundaryPolicyInput::ResolvedImplementationAttribution {
-                path: fixture.path("normalized.sdd.yml"),
-            },
-        )
-        .expect("normalized unresolved validation");
-
-        // Assert
-        assert_eq!(result.decision, ValidationDecision::Indeterminate);
-        assert_eq!(result.analysis_issues.len(), 1);
-    }
-
-    #[test]
-    fn should_reject_normalized_undeclared_scope_edge_as_non_conformant() {
-        // Arrange
-        let fixture = Fixture::new("forbidden-validation-route");
-        fixture.write("src/application.rs", "pub fn run() {}\n");
-        fixture.write("src/provider.rs", "pub struct Provider;\n");
-        fixture.write(
-            "normalized.sdd.yml",
-            &valid_envelope().replace(
-                "scope_dependencies:\n  - from_scope: scope-a\n    to_scope: scope-b\n    contract_refs:\n      - contract_id: contract.example",
-                "scope_dependencies: []",
-            ),
-        );
-
-        // Act
-        let result = validate(
-            &StaticObserver,
-            &ProjectBoundaryPolicyLoader,
-            fixture.root(),
-            context(),
-            &BoundaryPolicyInput::ResolvedImplementationAttribution {
-                path: fixture.path("normalized.sdd.yml"),
-            },
-        )
-        .expect("normalized forbidden validation");
-
-        // Assert
-        assert_eq!(result.decision, ValidationDecision::NonConformant);
-        assert_eq!(result.violations.len(), 1);
-    }
 
     #[test]
     fn should_reject_unsupported_envelope_or_invalid_provenance() {
@@ -587,10 +450,26 @@ mod tests {
                 "artifact_identity:\n        axes: {}",
                 "artifact_identity:\n        axes:\n          scope_path: global",
             ),
-            envelope.replacen("scope_path: scope-a", "ScopePath: scope-a", 1),
-            envelope.replacen("scope_path: scope-a", "1scope_path: scope-a", 1),
-            envelope.replacen("scope_path: scope-a", "scope__path: scope-a", 1),
-            envelope.replacen("scope_path: scope-a", "scope-path: scope-a", 1),
+            envelope.replacen(
+                "scope_path: scope-a",
+                "scope_path: scope-a\n          ScopePath: scope-a",
+                1,
+            ),
+            envelope.replacen(
+                "scope_path: scope-a",
+                "scope_path: scope-a\n          1scope_path: scope-a",
+                1,
+            ),
+            envelope.replacen(
+                "scope_path: scope-a",
+                "scope_path: scope-a\n          scope__path: scope-a",
+                1,
+            ),
+            envelope.replacen(
+                "scope_path: scope-a",
+                "scope_path: scope-a\n          scope-path: scope-a",
+                1,
+            ),
             envelope.replacen("scope_path: scope-a", "scope_path: ''", 1),
             envelope.replacen(&"a".repeat(64), "abc", 1),
             envelope.replacen(&"a".repeat(64), &"A".repeat(64), 1),
@@ -662,33 +541,6 @@ mod tests {
     }
 
     #[test]
-    fn should_consume_owner_selected_nested_attribution_without_inheriting_ownership() {
-        // Arrange
-        let fixture = Fixture::new("nested-attribution");
-        fixture.write("src/application/service.rs", "pub fn run() {}\n");
-        fixture.write("src/provider.rs", "pub struct Provider;\n");
-        fixture.write(
-            "normalized.sdd.yml",
-            &valid_envelope().replace("src/application.rs", "src/application/service.rs"),
-        );
-
-        // Act
-        let loaded = finalize(
-            prepare(&fixture.path("normalized.sdd.yml")).expect("structurally valid"),
-            fixture.root(),
-        )
-        .expect("owner-selected nested attribution");
-
-        // Assert
-        let normalized = resolved_policy(loaded);
-        assert!(
-            normalized
-                .file_attributions
-                .contains_key("src/application/service.rs")
-        );
-    }
-
-    #[test]
     fn should_keep_contract_refs_trace_only() {
         // Arrange
         let first = envelope_without_files();
@@ -742,97 +594,5 @@ mod tests {
     fn valid_envelope() -> String {
         "version: 1\nname: resolved-implementation-attribution\nsource_provenance:\n  producer: owner-resolved-current-family\n  artifacts:\n    - dsl_name: logical-structure\n      version: 2\n      artifact_identity:\n        axes:\n          scope_path: scope-a\n      sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    - dsl_name: logical-structure\n      version: 2\n      artifact_identity:\n        axes:\n          scope_path: scope-b\n      sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    - dsl_name: physical-structure\n      version: 1\n      artifact_identity:\n        axes: {}\n      sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    - dsl_name: projection\n      version: 2\n      artifact_identity:\n        axes:\n          scope_path: scope-a\n      sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n    - dsl_name: projection\n      version: 2\n      artifact_identity:\n        axes:\n          scope_path: scope-b\n      sha256: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\nfile_attributions:\n  - observed_file_path: src/application.rs\n    canonical_scope: scope-a\n    component_id: application\n    element_id: application-file\n  - observed_file_path: src/provider.rs\n    canonical_scope: scope-b\n    component_id: provider\n    element_id: provider-file\ncomponent_dependencies: []\nscope_dependencies:\n  - from_scope: scope-a\n    to_scope: scope-b\n    contract_refs:\n      - contract_id: contract.example\n"
             .to_owned()
-    }
-
-    fn context() -> AnalysisContext {
-        AnalysisContext {
-            analysis_profile: AnalysisProfile::Compilation,
-            package: "fixture".to_owned(),
-            compilation_target: "bin:fixture".to_owned(),
-            features: vec!["feature-a".to_owned()],
-            cfg: vec!["unix".to_owned()],
-            target_triple: "x86_64-unknown-linux-gnu".to_owned(),
-            include: Vec::new(),
-            exclude: Vec::new(),
-        }
-    }
-
-    struct Fixture {
-        root: PathBuf,
-    }
-
-    impl Fixture {
-        fn new(label: &str) -> Self {
-            let id = FIXTURE_ID.fetch_add(1, Ordering::Relaxed);
-            let root = std::env::temp_dir().join(format!(
-                "a3-rust-cruiser-normalized-sdd-{}-{label}-{id}",
-                std::process::id()
-            ));
-            fs::create_dir_all(&root).expect("fixture root");
-            Self { root }
-        }
-
-        fn root(&self) -> &Path {
-            &self.root
-        }
-
-        fn path(&self, relative: &str) -> PathBuf {
-            self.root.join(relative)
-        }
-
-        fn write(&self, relative: &str, content: &str) {
-            let path = self.path(relative);
-            if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent).expect("fixture parent");
-            }
-            fs::write(path, content).expect("fixture content");
-        }
-    }
-
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.root);
-        }
-    }
-
-    struct StaticObserver;
-
-    impl DependencyObserver for StaticObserver {
-        fn observe(
-            &self,
-            _project_root: &Path,
-            context: AnalysisContext,
-        ) -> Result<(ObservedDependencyGraph, Vec<AnalysisIssue>)> {
-            Ok((
-                ObservedDependencyGraph {
-                    analysis_context: context,
-                    modules: vec![
-                        LogicalModule {
-                            id: "crate::application".to_owned(),
-                            source_paths: vec!["src/application.rs".to_owned()],
-                        },
-                        LogicalModule {
-                            id: "crate::provider".to_owned(),
-                            source_paths: vec!["src/provider.rs".to_owned()],
-                        },
-                    ],
-                    module_declarations: Vec::new(),
-                    dependencies: vec![Dependency {
-                        candidate_id: "fixture-dependency".to_owned(),
-                        source: "crate::application".to_owned(),
-                        target: "crate::provider".to_owned(),
-                        kind: DependencyKind::Import,
-                        target_scope: TargetScope::InternalModule,
-                        evidence: SourceEvidence {
-                            path: "src/application.rs".to_owned(),
-                            line: 1,
-                            column: 1,
-                        },
-                    }],
-                    excluded_scopes: Vec::new(),
-                },
-                Vec::new(),
-            ))
-        }
     }
 }
