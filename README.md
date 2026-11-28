@@ -28,7 +28,7 @@ Linux x86_64、macOS arm64、Windows x86_64 に対応しています。installer
 ### Linux・macOS
 
 ```sh
-curl -fsSL --proto '=https' --proto-redir '=https' "https://github.com/a3-suite/a3-rust-cruiser/releases/download/v0.2.0/install.sh" | sh
+curl -fsSL --proto '=https' --proto-redir '=https' "https://github.com/a3-suite/a3-rust-cruiser/releases/download/v0.3.0/install.sh" | sh
 ```
 
 managed root はLinuxが `~/.local/share/a3-suite/a3-rust-cruiser/standalone`、macOSが `~/Library/Application Support/a3-suite/a3-rust-cruiser/standalone` です。launcher はどちらも `~/.local/bin/a3-rust-cruiser` に配置されます。コマンド名で実行するには、現在のシェルで PATH に追加します。
@@ -42,7 +42,7 @@ export PATH="$HOME/.local/bin:$PATH"
 Windows PowerShell 5.1 以降で実行してください。
 
 ```powershell
-powershell -ExecutionPolicy Bypass -NoProfile -Command "irm 'https://github.com/a3-suite/a3-rust-cruiser/releases/download/v0.2.0/install.ps1' | iex"
+powershell -ExecutionPolicy Bypass -NoProfile -Command "irm 'https://github.com/a3-suite/a3-rust-cruiser/releases/download/v0.3.0/install.ps1' | iex"
 ```
 
 managed root は `%LOCALAPPDATA%\a3-suite\a3-rust-cruiser\standalone`、launcher は `%LOCALAPPDATA%\Programs\a3-suite\a3-rust-cruiser\bin\a3-rust-cruiser.exe` に配置されます。コマンド名で実行するには、現在の PowerShell セッションで PATH に追加して導入を確認します。
@@ -58,33 +58,33 @@ $env:Path = "$env:LOCALAPPDATA\Programs\a3-suite\a3-rust-cruiser\bin;$env:Path"
 #### Linux
 
 ```sh
-gh release download 'v0.2.0' --repo 'a3-suite/a3-rust-cruiser' --dir '<作業ディレクトリ>' \
-  --pattern 'install-linux-x86_64.sh' --pattern 'manifest-linux-x86_64.json' --pattern 'a3-rust-cruiser-0.2.0-linux-x86-64.tar.gz'
+gh release download 'v0.3.0' --repo 'a3-suite/a3-rust-cruiser' --dir '<作業ディレクトリ>' \
+  --pattern 'install-linux-x86_64.sh' --pattern 'manifest-linux-x86_64.json' --pattern 'a3-rust-cruiser-0.3.0-linux-x86-64.tar.gz'
 bash '<作業ディレクトリ>/install-linux-x86_64.sh' --source offline \
-  --manifest '<作業ディレクトリ>/manifest-linux-x86_64.json' --artifact '<作業ディレクトリ>/a3-rust-cruiser-0.2.0-linux-x86-64.tar.gz'
+  --manifest '<作業ディレクトリ>/manifest-linux-x86_64.json' --artifact '<作業ディレクトリ>/a3-rust-cruiser-0.3.0-linux-x86-64.tar.gz'
 ```
 
 #### macOS
 
 ```sh
-gh release download 'v0.2.0' --repo 'a3-suite/a3-rust-cruiser' --dir '<作業ディレクトリ>' \
-  --pattern 'install-macos-arm64.sh' --pattern 'manifest-macos-arm64.json' --pattern 'a3-rust-cruiser-0.2.0-macos-arm-64.tar.gz'
+gh release download 'v0.3.0' --repo 'a3-suite/a3-rust-cruiser' --dir '<作業ディレクトリ>' \
+  --pattern 'install-macos-arm64.sh' --pattern 'manifest-macos-arm64.json' --pattern 'a3-rust-cruiser-0.3.0-macos-arm-64.tar.gz'
 bash '<作業ディレクトリ>/install-macos-arm64.sh' --source offline \
-  --manifest '<作業ディレクトリ>/manifest-macos-arm64.json' --artifact '<作業ディレクトリ>/a3-rust-cruiser-0.2.0-macos-arm-64.tar.gz'
+  --manifest '<作業ディレクトリ>/manifest-macos-arm64.json' --artifact '<作業ディレクトリ>/a3-rust-cruiser-0.3.0-macos-arm-64.tar.gz'
 ```
 
 #### Windows
 
 ```powershell
-gh release download 'v0.2.0' --repo 'a3-suite/a3-rust-cruiser' --dir '<作業ディレクトリ>' `
-  --pattern 'install.ps1' --pattern 'manifest-windows-x86_64.json' --pattern 'a3-rust-cruiser-0.2.0-windows-x86-64.zip'
+gh release download 'v0.3.0' --repo 'a3-suite/a3-rust-cruiser' --dir '<作業ディレクトリ>' `
+  --pattern 'install.ps1' --pattern 'manifest-windows-x86_64.json' --pattern 'a3-rust-cruiser-0.3.0-windows-x86-64.zip'
 powershell -NoProfile -ExecutionPolicy Bypass -File '<作業ディレクトリ>\install.ps1' -Source offline `
-  -Manifest '<作業ディレクトリ>\manifest-windows-x86_64.json' -Artifact '<作業ディレクトリ>\a3-rust-cruiser-0.2.0-windows-x86-64.zip'
+  -Manifest '<作業ディレクトリ>\manifest-windows-x86_64.json' -Artifact '<作業ディレクトリ>\a3-rust-cruiser-0.3.0-windows-x86-64.zip'
 ```
 
 ### 起動確認
 
-PATH を設定したシェルで次を実行し、`0.2.0` と表示されることを確認してください。
+PATH を設定したシェルで次を実行し、`0.3.0` と表示されることを確認してください。
 
 ```text
 a3-rust-cruiser --version
@@ -94,9 +94,9 @@ a3-rust-cruiser --version
 
 ### Agent Skillのインストール
 
-本製品は対応スキルとセットで使用します。同じ版の[対応スキルZIP](https://github.com/a3-suite/a3-rust-cruiser/releases/download/v0.2.0/a3-rust-cruiser-skills.zip)と同じReleaseの`.sha256`をダウンロードし、SHA-256を照合してから展開して、利用者環境の適切なスキルフォルダに配置してください。削除する場合は、配備した`<skill-root>/a3-rust-cruiser/`だけを削除します。
+本製品は対応スキルとセットで使用します。同じ版の[対応スキルZIP](https://github.com/a3-suite/a3-rust-cruiser/releases/download/v0.3.0/a3-rust-cruiser-skills.zip)と同じReleaseの`.sha256`をダウンロードし、SHA-256を照合してから展開して、利用者環境の適切なスキルフォルダに配置してください。削除する場合は、配備した`<skill-root>/a3-rust-cruiser/`だけを削除します。
 
-非公開リポジトリの場合は、`gh release download 'v0.2.0' --repo 'a3-suite/a3-rust-cruiser' --pattern 'a3-rust-cruiser-skills.zip*'`でZIPと`.sha256`を取得します。
+非公開リポジトリの場合は、`gh release download 'v0.3.0' --repo 'a3-suite/a3-rust-cruiser' --pattern 'a3-rust-cruiser-skills.zip*'`でZIPと`.sha256`を取得します。
 
 ### アンインストール
 
