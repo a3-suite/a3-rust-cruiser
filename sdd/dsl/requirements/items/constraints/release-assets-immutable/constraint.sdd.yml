@@ -1,0 +1,12 @@
+version: 1
+name: constraint
+constraint_id: release-assets-immutable
+summary: 公開済みのReleaseとassetを上書きしない
+scope:
+  namespace: a3-rust-cruiser
+  key: cli-release-distribution
+rule: 公開済みのReleaseとそのassetを上書きしない
+rationale: 利用者が同じversionとして取得する配布物を固定し、導入を再現できるようにするため
+violation_impact: 同じversionの配布物が変わり、利用者の導入結果が再現しない
+related_requirements:
+  - publish-and-install-cli-release

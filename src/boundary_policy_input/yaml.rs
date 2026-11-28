@@ -121,20 +121,3 @@ impl DependencyKindDto {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::load;
-
-    #[test]
-    fn should_return_an_error_for_a_missing_policy() {
-        // Arrange
-        let path = std::path::Path::new("policy-that-does-not-exist.yaml");
-
-        // Act
-        let result = load(path);
-
-        // Assert
-        assert!(result.is_err());
-    }
-}

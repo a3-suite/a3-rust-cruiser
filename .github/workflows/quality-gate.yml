@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   quality:
-    uses: a3-suite/a3-ci-github/.github/workflows/ci-quality.yml@9d735ed49889f77c288ed69f661dfe663c3f363d
+    uses: a3-suite/a3-ci-github/.github/workflows/ci-quality.yml@4504947635f03b8a3846ff3ef2f59163a3bb94b2
     permissions:
       contents: read
     with:
@@ -20,7 +20,7 @@ jobs:
       language-profile: rust
       toolchain-version: 1.98.0
       uv-version: ""
-      cargo-audit-version: 0.22.1
+      cargo-audit-version: 0.22.2
       cargo-manifest-path: Cargo.toml
       cargo-lock-path: Cargo.lock
       cargo-deny-version: ""
@@ -37,7 +37,7 @@ jobs:
       contents: read
     steps:
       - name: Write workflow summary
-        uses: a3-suite/a3-ci-github/actions/ci-quality-summary@77b1afe50b994c4b8ac54bfe5ba3ea849ed4d633
+        uses: a3-suite/a3-ci-github/actions/ci-quality-summary@e99fbd876a093e9622b7fb5391764902aeec791f
         with:
           summary-json: '{"jobs":[{"unit":"quality","execution":"fixed reusable quality
             workflow","rawResult":"${{ needs.quality.result

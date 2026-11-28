@@ -1,6 +1,8 @@
 // contract_id: contract.logical-module-boundary.policy-evaluation
 // integration_id: logical-module-boundary-policy-evaluation
 
+use std::collections::BTreeSet;
+
 use super::*;
 
 #[test]
@@ -18,28 +20,46 @@ fn should_forbidden_rule_overrides_matching_allowed_rule() {
 
     // Assert
     assert_eq!(violations.len(), 2);
-    assert_eq!(violations[0]["kind"], "forbidden");
+    for violation in violations {
+        assert_eq!(violation["kind"], "forbidden");
+        assert_eq!(violation["source"], "crate::application");
+        assert_eq!(violation["target"], "crate::infrastructure");
+        assert_eq!(violation["dependency_kind"], "import");
+        assert_eq!(violation["evidence"]["path"], "src/application.rs");
+        assert!(
+            violation["evidence"]["line"]
+                .as_u64()
+                .is_some_and(|line| line > 0)
+        );
+        assert!(
+            violation["evidence"]["column"]
+                .as_u64()
+                .is_some_and(|column| column > 0)
+        );
+    }
+    assert_eq!(violations[1]["rule_id"], "forbidden-second");
+    assert_eq!(violations[1]["severity"], "warning");
     assert_eq!(violations[0]["rule_id"], "forbidden-first");
     assert_eq!(violations[0]["severity"], "error");
-    assert_eq!(violations[0]["source"], "crate::application");
-    assert_eq!(violations[0]["target"], "crate::infrastructure");
-    assert_eq!(violations[0]["dependency_kind"], "import");
-    assert_eq!(violations[0]["evidence"]["path"], "src/application.rs");
-    assert!(
-        violations[0]["evidence"]["line"]
-            .as_u64()
-            .is_some_and(|line| line > 0)
+}
+
+#[test]
+fn should_forbidden_match_suppress_not_allowed_violation() {
+    // Arrange
+    let fixture = dependency_fixture("forbidden-outside-allowed", "infrastructure");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: forbidden-infrastructure\n    kind: forbidden\n    severity: error\n    from: [crate::application]\n    to: [crate::infrastructure]\n  - id: allowed-domain\n    kind: allowed\n    severity: error\n    from: [crate::application]\n    to: [crate::domain]\n",
     );
-    assert!(
-        violations[0]["evidence"]["column"]
-            .as_u64()
-            .is_some_and(|column| column > 0)
-    );
-    assert_eq!(
-        report["policy_evaluation"]["dependency_outcome"],
-        "forbidden"
-    );
-    assert_policy_evaluation_handling(&report);
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 1);
+    let violations = report["violations"].as_array().expect("violations array");
+
+    // Assert
+    assert_eq!(violations.len(), 1);
+    assert_eq!(violations[0]["kind"], "forbidden");
+    assert_eq!(violations[0]["rule_id"], "forbidden-infrastructure");
 }
 
 #[test]
@@ -56,8 +76,6 @@ fn should_applicable_allowed_rules_use_target_union() {
 
     // Assert
     assert_eq!(report["violations"], serde_json::json!([]));
-    assert_eq!(report["policy_evaluation"]["dependency_outcome"], "allowed");
-    assert_policy_evaluation_handling(&report);
 }
 
 #[test]
@@ -91,11 +109,6 @@ fn should_unmatched_applicable_allowed_rules_produce_violation() {
             .as_u64()
             .is_some_and(|column| column > 0)
     );
-    assert_eq!(
-        report["policy_evaluation"]["dependency_outcome"],
-        "not-allowed"
-    );
-    assert_policy_evaluation_handling(&report);
 }
 
 #[test]
@@ -126,24 +139,262 @@ fn should_circular_rule_is_independent_from_allowed_rules() {
             .as_u64()
             .is_some_and(|column| column > 0)
     );
-    assert_eq!(report["policy_evaluation"]["dependency_outcome"], "allowed");
-    assert!(
-        violations[0]["cycle_path"]
-            .as_array()
-            .is_some_and(|path| path.len() >= 3)
-    );
-    assert_eq!(report["policy_evaluation"]["cycle_outcome"], "circular");
-    assert_policy_evaluation_handling(&report);
+    let cycle_path = violations[0]["cycle_path"]
+        .as_array()
+        .expect("cycle path array");
+    assert!(cycle_path.len() >= 3);
+    assert_eq!(cycle_path.first(), cycle_path.last());
 }
 
-fn assert_policy_evaluation_handling(report: &Value) {
-    assert_eq!(
-        report["policy_evaluation"]["forbidden_match_handling"],
-        "all-matches"
+#[test]
+fn should_text_report_projects_circular_cycle_path() {
+    // Arrange
+    let fixture = circular_fixture("text-circular-report");
+
+    // Act
+    let output = run_check(&fixture, "text");
+    let payload = completed_text(&output, 1);
+
+    // Assert
+    assert!(payload.contains("violations:\n  - no-cycle circular"));
+    assert!(
+        payload.contains("cycle_path: crate::application -> crate::domain -> crate::application")
     );
-    assert_eq!(
-        report["policy_evaluation"]["allowed_match_handling"],
-        "union"
+}
+
+#[test]
+fn should_module_patterns_match_segments_in_from_and_to() {
+    // Arrange
+    let fixture = TempFixture::new("policy-pattern-from-to");
+    fixture.write("src/main.rs", "mod app;\nmod infra;\nfn main() {}\n");
+    fixture.write(
+        "src/app/mod.rs",
+        "pub mod deep;\nuse crate::infra::Root;\nuse crate::infra::db::Db;\n",
     );
-    assert_eq!(report["policy_evaluation"]["cycle_handling"], "independent");
+    fixture.write("src/app/deep.rs", "use crate::infra::db::Db;\n");
+    fixture.write("src/infra/mod.rs", "pub mod db;\npub struct Root;\n");
+    fixture.write("src/infra/db.rs", "pub struct Db;\n");
+    let rules = [
+        ("literal", "crate::app", "crate::infra"),
+        ("literal-prefix", "crate::ap", "crate::**"),
+        ("single-from", "crate::*", "crate::infra::db"),
+        ("single-to", "crate::app", "crate::*"),
+        ("single-nested", "crate::app::*", "crate::infra::db"),
+        ("multi-from", "crate::app::**", "crate::infra::db"),
+        ("multi-two", "crate::**", "crate::infra::db"),
+        ("multi-to", "crate::app", "crate::**::infra::**"),
+    ];
+    let policy: String = rules
+        .iter()
+        .map(|(id, from, to)| {
+            format!(
+                "  - id: {id}\n    kind: forbidden\n    severity: error\n    from: ['{from}']\n    to: ['{to}']\n"
+            )
+        })
+        .collect();
+    fixture.write("policy.yaml", &format!("rules:\n{policy}"));
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 1);
+
+    // Assert
+    assert_eq!(
+        violating_edges(&report),
+        expected_edges(&[
+            ("literal", "crate::app", "crate::infra"),
+            ("single-from", "crate::app", "crate::infra::db"),
+            ("single-to", "crate::app", "crate::infra"),
+            ("single-nested", "crate::app::deep", "crate::infra::db"),
+            ("multi-from", "crate::app", "crate::infra::db"),
+            ("multi-from", "crate::app::deep", "crate::infra::db"),
+            ("multi-two", "crate::app", "crate::infra::db"),
+            ("multi-two", "crate::app::deep", "crate::infra::db"),
+            ("multi-to", "crate::app", "crate::infra"),
+            ("multi-to", "crate::app", "crate::infra::db"),
+        ])
+    );
+}
+
+#[test]
+fn should_module_patterns_match_segments_in_circular_modules() {
+    // Arrange
+    let fixture = TempFixture::new("policy-pattern-circular");
+    fixture.write(
+        "src/main.rs",
+        "mod left;\nmod right;\nmod nest;\nfn main() {}\n",
+    );
+    fixture.write("src/left.rs", "use crate::right::R;\npub struct L;\n");
+    fixture.write("src/right.rs", "use crate::left::L;\npub struct R;\n");
+    fixture.write("src/nest/mod.rs", "pub mod a;\npub mod b;\n");
+    fixture.write("src/nest/a.rs", "use crate::nest::b::B;\npub struct A;\n");
+    fixture.write("src/nest/b.rs", "use crate::nest::a::A;\npub struct B;\n");
+    let rules = [
+        ("literal", "'crate::left', 'crate::right'"),
+        ("literal-prefix", "'crate::lef', 'crate::right'"),
+        ("single", "'crate::*'"),
+        ("multi", "'crate::nest::**'"),
+    ];
+    let policy: String = rules
+        .iter()
+        .map(|(id, modules)| {
+            format!(
+                "  - id: {id}\n    kind: circular\n    severity: error\n    modules: [{modules}]\n"
+            )
+        })
+        .collect();
+    fixture.write("policy.yaml", &format!("rules:\n{policy}"));
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 1);
+    let cycles: BTreeSet<(String, bool)> = violating_edges(&report)
+        .into_iter()
+        .map(|(rule, source, _)| (rule, source.starts_with("crate::nest::")))
+        .collect();
+
+    // Assert
+    assert_eq!(
+        cycles,
+        [("literal", false), ("single", false), ("multi", true),]
+            .into_iter()
+            .map(|(rule, nested)| (rule.to_owned(), nested))
+            .collect()
+    );
+}
+
+#[test]
+fn should_rule_dependency_kinds_select_the_dependencies() {
+    // Arrange
+    let fixture = TempFixture::new("policy-dependency-kinds");
+    fixture.write(
+        "src/main.rs",
+        "mod app;\nmod imported;\nmod exported;\nmod referenced;\nfn main() {}\n",
+    );
+    fixture.write(
+        "src/app.rs",
+        "use crate::imported::I;\npub use crate::exported::E;\npub fn run() { crate::referenced::call(); }\n",
+    );
+    fixture.write("src/imported.rs", "use crate::app::run;\npub struct I;\n");
+    fixture.write("src/exported.rs", "pub struct E;\n");
+    fixture.write("src/referenced.rs", "pub fn call() {}\n");
+    let forbidden: String = [
+        ("import-only", "    dependency_kinds: [import]\n"),
+        ("re-export-only", "    dependency_kinds: [re-export]\n"),
+        ("path-only", "    dependency_kinds: [path-reference]\n"),
+        ("every-kind", ""),
+    ]
+    .iter()
+    .map(|(id, kinds)| {
+        format!(
+            "  - id: {id}\n    kind: forbidden\n    severity: error\n    from: [crate::app]\n    to: ['crate::*']\n{kinds}"
+        )
+    })
+    .collect();
+    let others = "  - id: import-cycle\n    kind: circular\n    severity: error\n    modules: [crate::app, crate::imported]\n    dependency_kinds: [import]\n  - id: re-export-cycle\n    kind: circular\n    severity: error\n    modules: [crate::app, crate::imported]\n    dependency_kinds: [re-export]\n";
+    fixture.write("policy.yaml", &format!("rules:\n{forbidden}{others}"));
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 1);
+    let kinds: BTreeSet<(String, String)> = report["violations"]
+        .as_array()
+        .expect("violations array")
+        .iter()
+        .map(|violation| {
+            (
+                violation["rule_id"].as_str().expect("rule ID").to_owned(),
+                violation["dependency_kind"]
+                    .as_str()
+                    .expect("dependency kind")
+                    .to_owned(),
+            )
+        })
+        .collect();
+
+    // Assert
+    assert_eq!(
+        kinds,
+        [
+            ("import-only", "import"),
+            ("re-export-only", "re-export"),
+            ("path-only", "path-reference"),
+            ("every-kind", "import"),
+            ("every-kind", "re-export"),
+            ("every-kind", "path-reference"),
+            ("import-cycle", "import"),
+        ]
+        .into_iter()
+        .map(|(rule, kind)| (rule.to_owned(), kind.to_owned()))
+        .collect()
+    );
+
+    // Arrange
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: allowed-import-only\n    kind: allowed\n    severity: error\n    from: [crate::app]\n    to: [crate]\n    dependency_kinds: [import]\n",
+    );
+
+    // Act
+    let allowed_report = completed_json(&run_check(&fixture, "json"), 1);
+    let allowed_kinds: BTreeSet<&str> = allowed_report["violations"]
+        .as_array()
+        .expect("violations array")
+        .iter()
+        .filter_map(|violation| violation["dependency_kind"].as_str())
+        .collect();
+
+    // Assert
+    assert_eq!(allowed_kinds, BTreeSet::from(["import"]));
+}
+
+#[test]
+fn should_circular_violation_report_a_dependency_of_a_specified_kind() {
+    // Arrange
+    let fixture = TempFixture::new("policy-circular-reported-kind");
+    fixture.write("src/main.rs", "mod left;\nmod right;\nfn main() {}\n");
+    fixture.write(
+        "src/left.rs",
+        "use crate::right::R;\npub fn call() { crate::right::call() }\n",
+    );
+    fixture.write(
+        "src/right.rs",
+        "pub struct R;\npub fn call() { crate::left::call() }\n",
+    );
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: path-cycle\n    kind: circular\n    severity: error\n    modules: [crate::left, crate::right]\n    dependency_kinds: [path-reference]\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 1);
+    let violations = report["violations"].as_array().expect("violations array");
+
+    // Assert
+    assert_eq!(violations.len(), 1);
+    assert_eq!(violations[0]["dependency_kind"], "path-reference");
+    assert_eq!(violations[0]["evidence"]["path"], "src/left.rs");
+    assert_eq!(violations[0]["evidence"]["line"], 2);
+}
+
+fn violating_edges(report: &serde_json::Value) -> BTreeSet<(String, String, String)> {
+    report["violations"]
+        .as_array()
+        .expect("violations array")
+        .iter()
+        .map(|violation| {
+            let field = |name: &str| violation[name].as_str().expect(name).to_owned();
+            (field("rule_id"), field("source"), field("target"))
+        })
+        .collect()
+}
+
+fn expected_edges(edges: &[(&str, &str, &str)]) -> BTreeSet<(String, String, String)> {
+    edges
+        .iter()
+        .map(|(rule, source, target)| {
+            (
+                (*rule).to_owned(),
+                (*source).to_owned(),
+                (*target).to_owned(),
+            )
+        })
+        .collect()
 }

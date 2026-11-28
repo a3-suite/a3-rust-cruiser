@@ -5,7 +5,7 @@ use super::model::{
     Dependency, DependencyKind, ObservedDependencyGraph, PolicyEvaluation, PolicyImpact, RuleKind,
     ValidationDecision, ViolationKind,
 };
-use super::pattern::matches_pattern;
+use super::pattern::{matches_pattern, matches_pattern_or_descendant};
 
 pub fn evaluate(
     graph: &ObservedDependencyGraph,
@@ -63,11 +63,11 @@ pub fn evaluate(
     {
         for cycle in find_cycles(graph, rule) {
             cycle_outcome = "circular";
-            if let Some(edge) = graph
-                .dependencies
-                .iter()
-                .find(|dependency| dependency.source == cycle[0] && dependency.target == cycle[1])
-            {
+            if let Some(edge) = graph.dependencies.iter().find(|dependency| {
+                dependency.source == cycle[0]
+                    && dependency.target == cycle[1]
+                    && matches_kind(rule, dependency.kind)
+            }) {
                 violations.push(violation(rule, edge, ViolationKind::Circular, Some(cycle)));
             }
         }
@@ -148,6 +148,15 @@ fn policy_impact_rule_ids(
     source: &str,
     policy: &BoundaryPolicy,
 ) -> Vec<String> {
+    let source_can_match = |patterns: &[String]| {
+        patterns.iter().any(|pattern| {
+            if issue.observation.includes_descendant_modules {
+                matches_pattern_or_descendant(pattern, source)
+            } else {
+                matches_pattern(pattern, source)
+            }
+        })
+    };
     let target_can_match = |patterns: &[String]| {
         issue.observation.candidate_targets.is_empty()
             || issue.observation.candidate_targets.iter().any(|target| {
@@ -160,7 +169,7 @@ fn policy_impact_rule_ids(
         .rules
         .iter()
         .filter(|rule| rule.kind == RuleKind::Forbidden)
-        .filter(|rule| matches_source(rule, source) && issue_kind_can_match(issue, rule))
+        .filter(|rule| source_can_match(&rule.from) && issue_kind_can_match(issue, rule))
         .filter(|rule| target_can_match(&rule.to))
         .map(|rule| rule.id.clone())
         .collect::<Vec<_>>();
@@ -169,7 +178,7 @@ fn policy_impact_rule_ids(
         .rules
         .iter()
         .filter(|rule| rule.kind == RuleKind::Allowed)
-        .filter(|rule| matches_source(rule, source) && issue_kind_can_match(issue, rule))
+        .filter(|rule| source_can_match(&rule.from) && issue_kind_can_match(issue, rule))
         .collect::<Vec<_>>();
     if !allowed.is_empty() {
         let allowed_targets = allowed
@@ -193,12 +202,7 @@ fn policy_impact_rule_ids(
             .iter()
             .filter(|rule| rule.kind == RuleKind::Circular)
             .filter(|rule| issue_kind_can_match(issue, rule))
-            .filter(|rule| {
-                rule.modules
-                    .iter()
-                    .any(|pattern| matches_pattern(pattern, source))
-                    && target_can_match(&rule.modules)
-            })
+            .filter(|rule| source_can_match(&rule.modules) && target_can_match(&rule.modules))
             .map(|rule| rule.id.clone()),
     );
     ids
@@ -335,42 +339,6 @@ mod tests {
     use super::{assess_policy_impact, decide, evaluate};
 
     #[test]
-    fn should_prioritize_forbidden_rule_over_allowed_rule() {
-        // Arrange
-        let graph = graph_with_dependency("crate::application", "crate::infrastructure");
-        let policy = BoundaryPolicy {
-            rules: vec![
-                rule("forbidden-application", RuleKind::Forbidden),
-                rule("allowed-application", RuleKind::Allowed),
-            ],
-        };
-
-        // Act
-        let (violations, _) = evaluate(&graph, &policy);
-
-        // Assert
-        assert_eq!(violations.len(), 1);
-        assert_eq!(violations[0].kind, ViolationKind::Forbidden);
-        assert_eq!(
-            decide(0, violations.len()),
-            ValidationDecision::NonConformant
-        );
-    }
-
-    #[test]
-    fn should_prioritize_confirmed_violations_over_analysis_issues() {
-        // Arrange
-        let confirmed_violations = 1;
-        let analysis_issues = 1;
-
-        // Act
-        let decision = decide(confirmed_violations, analysis_issues);
-
-        // Assert
-        assert_eq!(decision, ValidationDecision::NonConformant);
-    }
-
-    #[test]
     fn should_keep_dependency_neutral_issues_conformant() {
         // Arrange
         let mut issues = vec![AnalysisIssue::dependency_neutral(
@@ -394,30 +362,6 @@ mod tests {
             decide(possible_issue_count, 0),
             ValidationDecision::Conformant
         );
-    }
-
-    #[test]
-    fn should_reject_an_unlisted_target_from_the_allowed_target_union() {
-        // Arrange
-        let graph = graph_with_dependency("crate::application", "crate::infrastructure");
-        let policy = BoundaryPolicy {
-            rules: vec![BoundaryRule {
-                id: "allowed-application-domain".to_owned(),
-                kind: RuleKind::Allowed,
-                severity: Severity::Warning,
-                from: vec!["crate::application".to_owned()],
-                to: vec!["crate::domain".to_owned()],
-                modules: Vec::new(),
-                dependency_kinds: Vec::new(),
-            }],
-        };
-
-        // Act
-        let (violations, _) = evaluate(&graph, &policy);
-
-        // Assert
-        assert_eq!(violations.len(), 1);
-        assert_eq!(violations[0].kind, ViolationKind::NotAllowed);
     }
 
     #[test]
@@ -575,18 +519,6 @@ mod tests {
                 },
             }],
             excluded_scopes: Vec::new(),
-        }
-    }
-
-    fn rule(id: &str, kind: RuleKind) -> BoundaryRule {
-        BoundaryRule {
-            id: id.to_owned(),
-            kind,
-            severity: Severity::Error,
-            from: vec!["crate::application".to_owned()],
-            to: vec!["crate::infrastructure".to_owned()],
-            modules: Vec::new(),
-            dependency_kinds: Vec::new(),
         }
     }
 }

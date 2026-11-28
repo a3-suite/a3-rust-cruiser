@@ -24,6 +24,8 @@ requirements:
       - 選択したcompilation target内のRust論理モジュールと宣言包含を識別し、宣言包含を利用依存と区別できる
       - useによるimport、pub useによるre-export、解決済みpath参照から論理モジュール間の依存を観測できる
       - rule IDと重大度を持つ禁止依存、許可リスト外依存、循環依存の検証条件を適用できる
+      - BoundaryPolicyのmodule patternは論理モジュールIDの::区切りのsegmentに一致させ、*は1 segment、**は0以上のsegment、それ以外のsegmentは文字どおりに扱う
+      - BoundaryPolicyのruleは指定した依存種別の依存だけに適用し、指定を省略した場合はすべての依存種別に適用する
       - YAML BoundaryPolicyまたはowner生成済みresolved-implementation-attributionから検証条件を一意に取得でき、解決済みcomponent・scope帰属に基づく未宣言依存と循環依存を禁止できる
       - 解析対象の包含条件と明示的な除外条件を指定でき、除外した範囲を結果から確認できる
       - 外部crate参照を内部論理モジュール境界の評価対象と区別できる

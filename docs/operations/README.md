@@ -16,6 +16,7 @@
 ## 正本と導線
 
 - 成果物の概要・できること・できないこと: `README.md`
+- 導入（オンライン、非公開リポジトリ向け）・アンインストール: `README.md`
 - オフライン導入（対象別installer、事前取得manifest・archive）: `docs/operations/setup-release.md`
 - 使い方（実行ガイド）:
   - BoundaryPolicy 入力: `skills/a3-rust-cruiser/references/run-boundary-policy-check.guide.md`

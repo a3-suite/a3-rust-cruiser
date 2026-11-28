@@ -205,6 +205,22 @@ fn runtime_item_macro_fixture(name: &str, definitions: &str) -> TempFixture {
     fixture
 }
 
+fn macro_expansion_attribution_fixture(label: &str, component_dependencies: &str) -> TempFixture {
+    let fixture = TempFixture::new(label);
+    fixture.write(
+        "src/main.rs",
+        "mod provider;\nmacro_rules! pull { ($thing:ty) => { fn pulled() -> $thing { todo!() } }; }\npull!(crate::provider::Thing);\nfn main() {}\n",
+    );
+    fixture.write("src/provider.rs", "pub struct Thing;\n");
+    let content = resolved_implementation_attribution(&fixture).replacen(
+        "component_dependencies: []",
+        &format!("  - observed_file_path: src/provider.rs\n    canonical_scope: fixture\n    component_id: provider\n    element_id: provider\ncomponent_dependencies: {component_dependencies}"),
+        1,
+    );
+    fixture.write("resolved-implementation-attribution.sdd.yml", &content);
+    fixture
+}
+
 fn run_resolved_attribution_check(fixture: &TempFixture, extra_args: &[&str]) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_a3-rust-cruiser"));
     command
@@ -297,14 +313,18 @@ fn run_check_without_policy(
     command.output().expect("binary should run")
 }
 
-fn completed_json(output: &Output, exit_code: i32) -> Value {
+fn json_report(output: &Output, exit_code: i32) -> Value {
     assert_eq!(output.status.code(), Some(exit_code));
     assert!(
         output.stderr.is_empty(),
         "unexpected stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let report: Value = serde_json::from_slice(&output.stdout).expect("valid JSON report");
+    serde_json::from_slice(&output.stdout).expect("valid JSON report")
+}
+
+fn completed_json(output: &Output, exit_code: i32) -> Value {
+    let report = json_report(output, exit_code);
     // Report-wide guarantees hold for every completed JSON report, so the contract test maps
     // credit them to each test that reads its report through this helper.
     assert_eq!(report["serialization"], "json");
@@ -314,7 +334,23 @@ fn completed_json(output: &Output, exit_code: i32) -> Value {
         report["analysis_context"]["analysis_profile"].as_str(),
         Some("compilation" | "source-union")
     ));
-    assert!(report["dependencies"].is_array());
+    for field in ["package", "compilation_target", "target_triple"] {
+        assert!(report["analysis_context"][field].is_string());
+    }
+    for field in ["features", "cfg"] {
+        assert!(report["analysis_context"][field].is_array());
+    }
+    for dependency in report["dependencies"]
+        .as_array()
+        .expect("dependencies array")
+    {
+        for field in ["source", "target", "kind", "target_scope"] {
+            assert!(dependency[field].is_string());
+        }
+        assert!(dependency["evidence"]["path"].is_string());
+        assert!(dependency["evidence"]["line"].is_u64());
+        assert!(dependency["evidence"]["column"].is_u64());
+    }
     assert!(report["violations"].is_array());
     assert!(report["analysis_issues"].is_array());
     report
@@ -380,7 +416,6 @@ fn assert_issue(report: &Value, code: &str) {
         issue["observation"]["outcome"].as_str(),
         Some(
             "unresolved-dependency-candidate"
-                | "dependency-neutral"
                 | "analysis-context-unresolved"
                 | "component-attribution-unresolved"
         )

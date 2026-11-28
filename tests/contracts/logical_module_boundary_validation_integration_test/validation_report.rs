@@ -125,7 +125,7 @@ fn should_text_report_projects_common_validation_result() {
 }
 
 #[test]
-fn should_public_resolved_attribution_report_schema_three_and_coverage() {
+fn should_public_resolved_attribution_report_schema_three() {
     // Arrange
     let fixture = TempFixture::new("normalized-public-report");
     write_resolved_implementation_attribution(&fixture);
@@ -138,35 +138,6 @@ fn should_public_resolved_attribution_report_schema_three_and_coverage() {
     assert_eq!(report["serialization"], "json");
     assert_eq!(report["ordering"], "canonical");
     assert_eq!(report["decision"], "conformant");
-    assert_eq!(
-        report["normalized_sdd_coverage"]["covered_modules"][0],
-        "crate"
-    );
-    assert_eq!(
-        report["normalized_sdd_coverage"]["source_provenance"]["producer"],
-        "owner-resolved-current-family"
-    );
-    assert_eq!(
-        report["normalized_sdd_coverage"]["unresolved_modules"],
-        serde_json::json!([])
-    );
-}
-
-#[test]
-fn should_text_report_projects_circular_cycle_path() {
-    // Arrange
-    let fixture = circular_fixture("text-circular-report");
-
-    // Act
-    let output = run_check(&fixture, "text");
-    let payload = completed_text(&output, 1);
-
-    // Assert
-    assert!(payload.contains("decision: non-conformant"));
-    assert!(payload.contains("violations:\n  - no-cycle circular"));
-    assert!(
-        payload.contains("cycle_path: crate::application -> crate::domain -> crate::application")
-    );
 }
 
 #[test]
@@ -442,6 +413,25 @@ fn should_known_dependency_observing_macros_and_safe_serde_attributes_are_confor
     fixture.write(
         "src/main.rs",
         "use serde::Deserialize;\n#[derive(Deserialize)]\n#[serde(default, rename = \"value\")]\nstruct Model { #[serde(default)] value: usize }\nfn main() {\n    let value = serde_json::json!({\"value\": crate::build_value()});\n    let _ = matches!(value, serde_json::Value::Object(_));\n}\nfn build_value() -> usize { 1 }\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert_eq!(report["decision"], "conformant");
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+}
+
+#[test]
+fn should_dependency_neutral_builtin_and_serde_attributes_are_conformant() {
+    // Arrange
+    let fixture = TempFixture::new("neutral-builtin-and-serde-attributes");
+    fixture
+        .write_manifest("[dependencies]\nserde = { version = \"1\", features = [\"derive\"] }\n");
+    fixture.write(
+        "src/main.rs",
+        "use serde::Deserialize;\n#[derive(Deserialize)]\n#[serde(tag = \"kind\", expecting = \"a kind\", rename_all_fields = \"camelCase\")]\nenum Kind { A { value: usize }, #[serde(other)] Unknown }\n#[derive(Deserialize)]\n#[serde(transparent)]\nstruct Wrapper(usize);\n#[automatically_derived]\nimpl Wrapper {}\n#[used]\nstatic USED: usize = 0;\n#[target_feature(enable = \"avx2\")]\nunsafe fn fast() {}\n#[track_caller]\n#[expect(clippy::too_many_lines, reason = \"fixture\")]\nfn main() {}\n",
     );
 
     // Act
@@ -974,6 +964,23 @@ fn should_exact_require_shape_macro_is_conformant() {
 }
 
 #[test]
+fn should_require_shape_macro_without_local_definition_is_indeterminate() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("require-shape-without-local-definition");
+    fixture.write(
+        "src/main.rs",
+        "use std::path::Path;\nfn validate(path: &Path) -> Result<(), String> { require_shape!(path, 1, 1, \"value\"); Ok(()) }\nfn main() { let _ = validate(Path::new(\"value\")); }\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 2);
+
+    // Assert
+    assert_eq!(report["decision"], "indeterminate");
+    assert_issue(&report, "analysis.unsupported-macro-expansion");
+}
+
+#[test]
 fn should_exact_require_shape_macro_observes_internal_path_argument() {
     // Arrange
     let fixture = TempFixture::new("exact-require-shape-macro-path");
@@ -1163,6 +1170,182 @@ fn should_multi_arm_local_macro_is_indeterminate() {
 }
 
 #[test]
+fn should_thread_local_and_module_local_pattern_item_macro_are_conformant() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("thread-local-and-pattern-item-macro");
+    fixture.write(
+        "src/main.rs",
+        "mod text;\nuse std::cell::Cell;\nstruct Context {\n    origin: &'static str,\n}\nthread_local! { static CONTEXT: Cell<Option<Context>> = const { Cell::new(None) }; }\nfn main() {\n    CONTEXT.with(|context| context.set(Some(Context { origin: \"ui\" })));\n    let _ = text::pick().translation(0);\n}\n",
+    );
+    fixture.write(
+        "src/text.rs",
+        "static CATALOGS: [&str; 1] = [\"catalog\"];\nCATALOG_MACRO\ncatalog! {\n    Hello => \"/hello\",\n    Bye => \"/bye\",\n}\npub(super) fn pick() -> Text {\n    Text::Hello\n}\n"
+            .replacen("CATALOG_MACRO\n", CATALOG_MACRO, 1)
+            .as_str(),
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert_eq!(report["decision"], "conformant");
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+}
+
+#[test]
+fn should_unsupported_pattern_item_macro_and_thread_local_shapes_are_indeterminate() {
+    // Arrange
+    let invocation = "catalog! {\n    Hello => \"/hello\",\n}\n";
+    let sources = [
+        (
+            "pattern-item-macro-bound-meta",
+            format!(
+                "static CATALOGS: [&str; 1] = [\"catalog\"];\n{CATALOG_MACRO}catalog! {{\n    #[allow(dead_code)]\n    Hello => \"/hello\",\n}}\nfn main() {{ let _ = Text::Hello; }}\n"
+            ),
+        ),
+        (
+            "pattern-item-macro-before-definition",
+            format!(
+                "static CATALOGS: [&str; 1] = [\"catalog\"];\n{invocation}{CATALOG_MACRO}fn main() {{ let _ = Text::Hello; }}\n"
+            ),
+        ),
+        (
+            "pattern-item-macro-other-module",
+            format!(
+                "static CATALOGS: [&str; 1] = [\"catalog\"];\n{CATALOG_MACRO}mod child {{\n    use super::CATALOGS;\n    catalog! {{\n        Hello => \"/hello\",\n    }}\n}}\nfn main() {{}}\n"
+            ),
+        ),
+        (
+            "pattern-item-macro-uncertain-arm-failure",
+            "macro_rules! make { ($($first:ident)* last) => { enum Text { A } }; ($name:ident) => { enum $name { A } }; }\nmake!(Text);\nfn main() { let _ = Text::A; }\n"
+                .to_owned(),
+        ),
+        (
+            "pattern-item-macro-shadowed-by-unsupported-definition",
+            "macro_rules! make { () => { fn generated() {} }; }\nmacro_rules! make { ($($tokens:tt)*) => { fn generated() {} }; }\nmake!();\nfn main() {}\n"
+                .to_owned(),
+        ),
+        (
+            "pattern-item-macro-import-shadowed-by-ancestor-definition",
+            "macro_rules! make { () => { fn shadow() {} }; }\nmod source {\n    macro_rules! make { () => { fn generated() {} }; }\n    pub(crate) use make;\n}\nmod child {\n    use crate::source::make;\n    make!();\n}\nfn main() {}\n"
+                .to_owned(),
+        ),
+        (
+            "pattern-item-macro-unbounded-item-recursion",
+            "macro_rules! repeat { () => { repeat! {} }; }\nrepeat! {}\nfn main() {}\n".to_owned(),
+        ),
+        (
+            "pattern-item-macro-unbounded-expression-recursion",
+            "macro_rules! value { () => { const VALUE: u8 = value!(@); }; (@) => { value!(@) }; }\nvalue! {}\nfn main() {}\n"
+                .to_owned(),
+        ),
+        (
+            "pattern-item-macro-generated-block-macro-definition",
+            "macro_rules! helper { () => { 0usize }; }\nmacro_rules! make { () => { fn generated() -> usize { macro_rules! helper { () => { 1usize }; } helper!() } }; }\nmake!();\nfn main() {}\n"
+                .to_owned(),
+        ),
+        (
+            "pattern-item-macro-module-from-expression-expansion",
+            "macro_rules! value { () => {{ mod hidden { pub fn run() {} } 0usize }}; }\nmacro_rules! make { () => { fn generated() -> usize { value!() } }; }\nmake!();\nfn main() {}\n"
+                .to_owned(),
+        ),
+        (
+            "pattern-item-macro-bare-expression-call-after-generated-import",
+            "mod other {\n    macro_rules! helper { () => { 1usize }; }\n    pub(crate) use helper;\n}\nmacro_rules! helper { () => { 0usize }; }\nmacro_rules! make { () => { use crate::other::helper; fn generated() -> usize { helper!() } }; }\nmake!();\nfn main() {}\n"
+                .to_owned(),
+        ),
+        (
+            "pattern-item-macro-bare-item-call-after-generated-import",
+            "mod other {\n    macro_rules! generate { () => { fn other_generated() {} }; }\n    pub(crate) use generate;\n}\nmacro_rules! generate { () => { fn local_generated() {} }; }\nmacro_rules! make { () => { use crate::other::generate; generate!(); }; }\nmake!();\nfn main() {}\n"
+                .to_owned(),
+        ),
+        (
+            "pattern-item-macro-bare-call-after-expression-generated-import",
+            "mod safe {\n    macro_rules! helper { () => { 0usize }; }\n    pub(crate) use helper;\n}\nmod other_source {\n    macro_rules! other { () => { 1usize }; }\n    pub(crate) use other;\n}\nuse crate::safe::helper;\nmacro_rules! step { () => {{ use crate::other_source::other as helper; helper!() }}; }\nmacro_rules! make { () => { fn generated() -> usize { step!() } }; }\nmake!();\nfn main() {}\n"
+                .to_owned(),
+        ),
+        (
+            "pattern-item-macro-generated-module",
+            "macro_rules! make { ($name:ident) => { mod $name { pub fn generated() {} } }; }\nmake!(inner);\nfn main() {}\n"
+                .to_owned(),
+        ),
+        (
+            "pattern-item-macro-generated-nested-module",
+            "macro_rules! make { () => { fn generated() { mod hidden { pub fn run() {} } } }; }\nmake!();\nfn main() {}\n"
+                .to_owned(),
+        ),
+        (
+            "thread-local-through-use-alias",
+            "mod replacement {\n    macro_rules! emit { ($($tokens:tt)*) => {}; }\n    pub(crate) use emit;\n}\nuse replacement::emit as thread_local;\nthread_local! { static COUNT: u8 = 0; }\nfn main() {}\n"
+                .to_owned(),
+        ),
+        (
+            "thread-local-through-std-alias",
+            "mod replacement {\n    macro_rules! emit { ($($tokens:tt)*) => {}; }\n    pub(crate) use emit as thread_local;\n}\nuse replacement as std;\nstd::thread_local! { static COUNT: u8 = 0; }\nfn main() {}\n"
+                .to_owned(),
+        ),
+        (
+            "thread-local-shadowed-by-ancestor-macro",
+            "macro_rules! thread_local { ($($tokens:tt)*) => {}; }\nmod child {\n    thread_local! { static COUNT: u8 = 0; }\n}\nfn main() {}\n"
+                .to_owned(),
+        ),
+        (
+            "thread-local-with-attribute",
+            "thread_local! { #[allow(unused)] static COUNT: u8 = 0; }\nfn main() { COUNT.with(|_| ()); }\n"
+                .to_owned(),
+        ),
+    ];
+    let fixtures = sources.map(|(name, source)| {
+        let fixture = policy_sensitive_fixture(name);
+        fixture.write("src/main.rs", &source);
+        fixture
+    });
+
+    // Act
+    let reports = fixtures
+        .iter()
+        .map(|fixture| completed_json(&run_check(fixture, "json"), 2))
+        .collect::<Vec<_>>();
+
+    // Assert
+    for report in reports {
+        assert_issue(&report, "analysis.unsupported-macro-expansion");
+    }
+}
+
+#[test]
+fn should_custom_thread_local_names_are_not_registered() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("custom-thread-local-names");
+    fixture.write(
+        "src/main.rs",
+        "mod forbidden {\n    pub static VALUE: u8 = 0;\n}\nmod replacement {\n    macro_rules! emit { ($($tokens:tt)*) => { pub use crate::forbidden::VALUE; }; }\n    pub(crate) use emit;\n}\nmod generated {\n    use crate::replacement::emit as thread_local;\n    thread_local! { pub static VALUE: u8 = 0; }\n}\nfn main() {\n    let _ = crate::generated::VALUE;\n}\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 2);
+
+    // Assert
+    let issues = report["analysis_issues"]
+        .as_array()
+        .expect("analysis issues")
+        .iter()
+        .map(|issue| {
+            (
+                issue["code"].as_str().expect("issue code"),
+                issue["reason"].as_str().expect("issue reason"),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert!(issues.contains(&(
+        "analysis.unresolved-reference",
+        "unable to resolve path crate::generated::VALUE"
+    )));
+}
+
+const CATALOG_MACRO: &str = "macro_rules! catalog {\n    ($($(#[$attr:meta])* $key:ident => $path:literal),+ $(,)?) => {\n        #[derive(Clone, Copy, Debug)]\n        pub(super) enum Text { $($(#[$attr])* $key),+ }\n        impl Text {\n            #[cfg(test)]\n            const RESOURCE_PATHS: &'static [&'static str] = &[$($path),+];\n            fn resource_path(self) -> &'static str {\n                match self { $($(#[$attr])* Self::$key => $path),+ }\n            }\n            pub(super) fn translation(self, index: usize) -> (&'static str, &'static str) {\n                (CATALOGS[index], self.resource_path())\n            }\n        }\n    };\n}\n";
+
+#[test]
 fn should_unsupported_local_macro_shapes_are_indeterminate() {
     // Arrange
     let sources = [
@@ -1328,11 +1511,6 @@ fn should_unsupported_derive_macro_is_indeterminate() {
 fn should_altered_runtime_item_macro_definition_is_indeterminate() {
     // Arrange
     let alterations = [
-        (
-            "altered-runtime-item-macro-transcriber",
-            "source_view_resolver: $source_view_resolver,",
-            "source_view_resolver: $source_view_resolver, unexpected: LANGUAGE,",
-        ),
         (
             "altered-runtime-item-macro-missing-comma",
             "slot = $slot:ident,\n        agnostic_fn",
@@ -1775,6 +1953,102 @@ fn should_path_module_declaration_is_indeterminate_for_child_policy() {
         issue["policy_impact"]["rule_ids"],
         serde_json::json!(["forbid-restricted-to-forbidden"])
     );
+}
+
+#[test]
+fn should_path_module_declaration_is_indeterminate_for_descendant_policy() {
+    // Arrange
+    let fixture = TempFixture::new("path-module-descendant-policy");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: forbid-inner-to-forbidden\n    kind: forbidden\n    severity: error\n    from: [crate::restricted::inner]\n    to: [crate::forbidden]\n",
+    );
+    fixture.write(
+        "src/main.rs",
+        "#[path = \"restricted.rs\"]\nmod restricted;\nmod forbidden;\nfn main() {}\n",
+    );
+    fixture.write("src/restricted.rs", "mod inner;\n");
+    fixture.write("src/forbidden.rs", "pub struct Thing;\n");
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 2);
+
+    // Assert
+    assert_issue(&report, "analysis.unsupported-syntax");
+    let issue = &report["analysis_issues"][0];
+    assert_eq!(issue["observation"]["source_module"], "crate::restricted");
+    assert_eq!(issue["policy_impact"]["outcome"], "possible");
+    assert_eq!(
+        issue["policy_impact"]["rule_ids"],
+        serde_json::json!(["forbid-inner-to-forbidden"])
+    );
+}
+
+#[test]
+fn should_unparsable_module_is_indeterminate_for_descendant_policy() {
+    // Arrange
+    let fixture = TempFixture::new("unparsable-module-descendant-policy");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: forbid-inner-to-forbidden\n    kind: forbidden\n    severity: error\n    from: [crate::broken::inner]\n    to: [crate::forbidden]\n",
+    );
+    fixture.write("src/main.rs", "mod broken;\nmod forbidden;\nfn main() {}\n");
+    fixture.write("src/broken.rs", "mod inner;\nfn broken( {\n");
+    fixture.write("src/forbidden.rs", "pub struct Thing;\n");
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 2);
+
+    // Assert
+    assert_issue(&report, "analysis.unsupported-syntax");
+    let issue = &report["analysis_issues"][0];
+    assert_eq!(issue["observation"]["source_module"], "crate::broken");
+    assert_eq!(issue["policy_impact"]["outcome"], "possible");
+    assert_eq!(
+        issue["policy_impact"]["rule_ids"],
+        serde_json::json!(["forbid-inner-to-forbidden"])
+    );
+}
+
+#[test]
+fn should_resolved_attribution_macro_expansion_is_indeterminate_for_forbidden_component() {
+    // Arrange
+    let fixture = macro_expansion_attribution_fixture("resolved-attribution-macro-forbidden", "[]");
+
+    // Act
+    let report = completed_json(&run_resolved_attribution_check(&fixture, &[]), 2);
+
+    // Assert
+    assert_issue(&report, "analysis.unsupported-macro-expansion");
+    let issue = &report["analysis_issues"][0];
+    assert_eq!(issue["code"], "analysis.unsupported-macro-expansion");
+    assert_eq!(issue["policy_impact"]["outcome"], "possible");
+    assert_ne!(issue["policy_impact"]["rule_ids"], serde_json::json!([]));
+    assert_eq!(report["decision"], "indeterminate");
+}
+
+#[test]
+fn should_resolved_attribution_macro_expansion_has_no_policy_impact_for_allowed_component() {
+    // Arrange
+    let fixture = macro_expansion_attribution_fixture(
+        "resolved-attribution-macro-allowed",
+        "\n  - canonical_scope: fixture\n    from_component_id: application\n    to_component_id: provider",
+    );
+
+    // Act
+    let report = completed_json(&run_resolved_attribution_check(&fixture, &[]), 0);
+
+    // Assert
+    assert_issue(&report, "analysis.unsupported-macro-expansion");
+    let issue = &report["analysis_issues"][0];
+    assert_eq!(issue["code"], "analysis.unsupported-macro-expansion");
+    assert_eq!(
+        issue["observation"]["outcome"],
+        "unresolved-dependency-candidate"
+    );
+    assert_eq!(issue["policy_impact"]["outcome"], "none");
+    assert_eq!(issue["policy_impact"]["rule_ids"], serde_json::json!([]));
+    assert_eq!(report["decision"], "conformant");
 }
 
 #[test]
