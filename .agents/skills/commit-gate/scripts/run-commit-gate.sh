@@ -40,7 +40,7 @@ cleanup() {
   trap - EXIT
 
   if [[ -n "$temporary_root" && -e "$temporary_root" ]]; then
-    if ! python3 -c 'import pathlib, shutil, sys
+    if ! "$python_bin" -c 'import pathlib, shutil, sys
 path = pathlib.Path(sys.argv[1])
 if path.is_symlink() or not path.is_dir():
     raise SystemExit("temporary root identity check failed")
@@ -57,9 +57,19 @@ trap cleanup EXIT
 
 command -v git >/dev/null || { echo "git is required" >&2; exit 2; }
 command -v bash >/dev/null || { echo "bash is required" >&2; exit 2; }
-command -v python3 >/dev/null || { echo "python3 is required for safe cleanup" >&2; exit 2; }
+# Windows Git Bash often provides only `python`, and `python3` may be a store stub that fails.
+python_bin=""
+for candidate in python3 python; do
+  if command -v "$candidate" >/dev/null && "$candidate" -c 'import sys; sys.exit(sys.version_info[0] != 3)' 2>/dev/null; then
+    python_bin="$candidate"
+    break
+  fi
+done
+[[ -n "$python_bin" ]] || { echo "Python 3 (python3 or python) is required for safe cleanup" >&2; exit 2; }
 
-resolved_git_root="$(git -C "$repo_root" rev-parse --show-toplevel 2>/dev/null)" || {
+# Normalize through pwd -P because Git Bash reports `D:/...` from git but `/d/...` from pwd.
+resolved_git_root="$(git -C "$repo_root" rev-parse --show-toplevel 2>/dev/null)" \
+  && resolved_git_root="$(cd "$resolved_git_root" && pwd -P)" || {
   echo "Failed to resolve the Git repository root" >&2
   exit 2
 }
