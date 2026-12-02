@@ -101,7 +101,7 @@ PY
   grep -F 'language-profile: rust' "$workflow_root/quality-gate.yml" >/dev/null
   grep -F 'standard-bundle-id: rust-cargo-quality' "$workflow_root/quality-gate.yml" >/dev/null
   grep -F 'adapter-descriptor: ""' "$workflow_root/quality-gate.yml" >/dev/null
-  grep -F 'docs-only-patterns: docs/**,README.md,**/*.md' "$workflow_root/quality-gate.yml" >/dev/null
+  grep -F 'docs-only-patterns: docs/**,*.md' "$workflow_root/quality-gate.yml" >/dev/null
   grep -F 'ci-quality-summary@' "$workflow_root/quality-gate.yml" >/dev/null
 }
 

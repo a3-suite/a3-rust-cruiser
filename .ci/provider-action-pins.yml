@@ -34,8 +34,8 @@ actions/setup-node:
   runtime: node24
   runtimeBasis: action.yml
 actions/setup-python:
-  pinnedVersion: v7.0.0
-  commitSha: 5fda3b95a4ea91299a34e894583c3862153e4b97
+  pinnedVersion: v7.1.0
+  commitSha: 6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
   runtime: node24
   runtimeBasis: action.yml
 actions/upload-artifact:
@@ -44,8 +44,8 @@ actions/upload-artifact:
   runtime: node24
   runtimeBasis: action.yml
 astral-sh/setup-uv:
-  pinnedVersion: v10.3.0
-  commitSha: 1c37ad07a6a961277cf70c0d37d6f313000f5884
+  pinnedVersion: v10.4.0
+  commitSha: 1db35dd8eee11c5894872e0b383ae6c406cf738d
   runtime: node24
   runtimeBasis: action.yml
 docker/login-action:

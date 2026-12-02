@@ -20,7 +20,7 @@ jobs:
       request_run_id: ${{ steps.request.outputs['request-run-id'] }}
     steps:
       - name: Validate triggering workflow run
-        uses: a3-suite/a3-ci-github/actions/ci-release-publication-control@e99fbd876a093e9622b7fb5391764902aeec791f
+        uses: a3-suite/a3-ci-github/actions/ci-release-publication-control@d625948c46236687471cbb4b7f51ce96eb16023a
         with:
           operation: verify-trigger
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -31,7 +31,7 @@ jobs:
           run-id: ${{ github.event.workflow_run.id }}
       - id: request
         name: Validate publication request identity
-        uses: a3-suite/a3-ci-github/actions/ci-release-publication-control@e99fbd876a093e9622b7fb5391764902aeec791f
+        uses: a3-suite/a3-ci-github/actions/ci-release-publication-control@d625948c46236687471cbb4b7f51ce96eb16023a
         with:
           operation: verify-publication-request
           request-workflow-run-id: ${{ github.event.workflow_run.id }}
@@ -41,7 +41,7 @@ jobs:
     permissions:
       actions: read
       contents: write
-    uses: a3-suite/a3-ci-github/.github/workflows/ci-release-publication.yml@4504947635f03b8a3846ff3ef2f59163a3bb94b2
+    uses: a3-suite/a3-ci-github/.github/workflows/ci-release-publication.yml@74d6cc3a25347eae140a3463481b4d45770f32b2
     with:
       runner: ubuntu-24.04
       language-profile: rust
@@ -75,7 +75,7 @@ jobs:
       contents: read
     steps:
       - name: Write workflow summary
-        uses: a3-suite/a3-ci-github/actions/ci-quality-summary@e99fbd876a093e9622b7fb5391764902aeec791f
+        uses: a3-suite/a3-ci-github/actions/ci-quality-summary@d625948c46236687471cbb4b7f51ce96eb16023a
         with:
           summary-json: '{"jobs":[{"unit":"validate-request","execution":"trusted
             publication request validation","rawResult":"${{
