@@ -3,7 +3,7 @@
   "kind": "ci-github-asset-lock",
   "sourceRevision": "74d6cc3a25347eae140a3463481b4d45770f32b2",
   "releaseTag": "v0.13.0",
-  "generatedAt": "2026-12-02T12:50Z",
+  "generatedAt": "2026-12-02T13:24Z",
   "assets": [
     {
       "path": ".ci/provider-action-pins.yml",
@@ -18,7 +18,7 @@
     {
       "path": ".github/workflows/release-publication-caller.yml",
       "canonicalSha256": "5c391a35fff15e985f1c41e0f4862f8c6233d5037019394e61575c0f9884fc8a",
-      "appliedSha256": "e3b66954ad3179e75edbf42d91a516f1139c52e900b7517710cfc7430fcfd0d3"
+      "appliedSha256": "3b964e213a21629db1c4c2dae88391f3d5323abb7cc2c05d782a708c1cad1044"
     },
     {
       "path": ".github/workflows/release-publication-request.yml",

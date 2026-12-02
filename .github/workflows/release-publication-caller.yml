@@ -48,7 +48,7 @@ jobs:
       platform-manifest: .ci/platform-manifest.yml
       toolchain-version: 1.100.0
       cargo-audit-version: 0.22.2
-      jq-version: 1.7.1
+      jq-version: 1.8.2
       release-implementation: rust-cli-release
       standard-bundle-id: rust-cargo-quality
       adapter-descriptor: ""
