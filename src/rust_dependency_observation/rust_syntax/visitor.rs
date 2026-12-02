@@ -137,6 +137,11 @@ impl<'ast> Visit<'ast> for PathVisitor<'_> {
     }
 
     fn visit_block(&mut self, block: &'ast syn::Block) {
+        // Blocks are scanned for scoped uses before their paths reach visit_path, so the
+        // inactive expression cfg must stop them here.
+        if self.inactive_expr_cfg {
+            return;
+        }
         let outer_bindings = self.local_bindings.clone();
         let outer_item_bindings = self.local_item_bindings.clone();
         let outer_aliases = self.aliases.clone();

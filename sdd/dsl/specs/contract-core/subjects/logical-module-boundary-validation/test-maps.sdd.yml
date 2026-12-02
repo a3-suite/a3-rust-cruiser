@@ -847,6 +847,17 @@ test_maps:
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
       - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
+        symbol: logical_module_boundary_validation_integration_test::validation_report::should_uses_in_inactive_cfg_expression_blocks_are_excluded_before_name_resolution
+        partition: completed-check-request
+        guarantees:
+          - conformant-decision
+          - analysis-issues-present
+          - report-serialization-supported
+          - report-ordering-canonical
+          - report-decision-supported
+          - report-violations-present
+          - resolvable-syntax-has-no-possible-policy-impact
+      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
         symbol: logical_module_boundary_validation_integration_test::validation_report::should_inactive_cfg_fields_are_excluded_before_name_observation
         partition: completed-check-request
         guarantees:

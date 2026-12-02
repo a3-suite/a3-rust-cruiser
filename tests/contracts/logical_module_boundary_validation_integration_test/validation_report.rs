@@ -2252,6 +2252,23 @@ fn should_inactive_cfg_macro_statements_are_excluded_before_macro_observation() 
 }
 
 #[test]
+fn should_uses_in_inactive_cfg_expression_blocks_are_excluded_before_name_resolution() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("inactive-cfg-expression-block-use");
+    fixture.write(
+        "src/main.rs",
+        "fn main() {\n    #[cfg(target_os = \"definitely-not-a-target\")]\n    {\n        use missing::Block;\n    }\n    #[cfg(target_os = \"definitely-not-a-target\")]\n    if true {\n        use missing::Branch;\n    }\n}\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert_eq!(report["decision"], "conformant");
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+}
+
+#[test]
 fn should_inactive_cfg_fields_are_excluded_before_name_observation() {
     // Arrange
     let fixture = policy_sensitive_fixture("inactive-cfg-field");
