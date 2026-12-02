@@ -30,6 +30,7 @@ struct ModuleVariant {
     module_directory: PathBuf,
     ast: File,
     declared_items: BTreeSet<String>,
+    declared_type_items: BTreeSet<String>,
     public_items: BTreeSet<String>,
     public_use_bindings: Vec<UseBinding>,
     use_aliases: BTreeMap<String, Vec<UseAlias>>,

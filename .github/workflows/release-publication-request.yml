@@ -42,7 +42,7 @@ jobs:
       contents: read
     steps:
       - name: Validate and write publication request
-        uses: a3-suite/a3-ci-github/actions/ci-release-publication-control@e99fbd876a093e9622b7fb5391764902aeec791f
+        uses: a3-suite/a3-ci-github/actions/ci-release-publication-control@d625948c46236687471cbb4b7f51ce96eb16023a
         with:
           operation: create-request
           release-request-run-id: ${{ inputs.request_run_id }}
@@ -69,7 +69,7 @@ jobs:
           retention-days: 1
       - name: Write workflow summary
         if: always()
-        uses: a3-suite/a3-ci-github/actions/ci-quality-summary@e99fbd876a093e9622b7fb5391764902aeec791f
+        uses: a3-suite/a3-ci-github/actions/ci-quality-summary@d625948c46236687471cbb4b7f51ce96eb16023a
         with:
           summary-json: '{"jobs":[{"unit":"request","execution":"publication request
             handoff","rawResult":"${{ job.status

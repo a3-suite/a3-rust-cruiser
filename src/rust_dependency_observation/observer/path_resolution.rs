@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{ModuleRecord, ModuleVariant, UseAlias, UseBinding};
@@ -8,6 +9,8 @@ pub(super) struct PathResolver<'a> {
     external_crates: &'a BTreeSet<String>,
     self_crate_aliases: &'a BTreeSet<String>,
     exported_items: &'a BTreeMap<String, BTreeSet<String>>,
+    /// Internal glob targets that may bind a path root an alias of unknown namespace also binds.
+    ambiguous_root_targets: RefCell<Vec<String>>,
 }
 
 pub(super) struct ResolutionScope<'a> {
@@ -36,7 +39,13 @@ impl<'a> PathResolver<'a> {
             external_crates,
             self_crate_aliases,
             exported_items,
+            ambiguous_root_targets: RefCell::new(Vec::new()),
         }
+    }
+
+    /// The internal targets that make the last resolved path ambiguous, if any.
+    pub(super) fn take_ambiguous_root_targets(&self) -> Vec<String> {
+        self.ambiguous_root_targets.take()
     }
 
     pub(super) fn may_reference_internal_module(
@@ -194,20 +203,49 @@ fn resolve_path_inner(
         return resolve_path_inner(resolver, context, &crate_path, false, alias_depth + 1);
     }
     if let Some(candidates) = context.aliases.get(&path[0]) {
-        return candidates
-            .iter()
-            .flat_map(|alias| {
-                let mut expanded = alias.path.clone();
-                expanded.extend_from_slice(&path[1..]);
-                resolve_path_inner(
-                    resolver,
-                    context,
-                    &expanded,
-                    alias.absolute_external,
-                    alias_depth + 1,
-                )
-            })
-            .collect();
+        // A path of two or more segments resolves its root in the type namespace, where a glob
+        // import can still provide the name when the alias binds only a value.
+        let glob_may_bind_root = path.len() > 1 && !context.glob_imports.is_empty();
+        let mut resolved = Vec::new();
+        let mut unknown_namespace = false;
+        let mut type_bound = false;
+        for alias in candidates {
+            if glob_may_bind_root {
+                match alias_namespace(resolver, context, alias, alias_depth) {
+                    AliasNamespace::Value => continue,
+                    AliasNamespace::Unknown => unknown_namespace = true,
+                    AliasNamespace::Type => type_bound = true,
+                }
+            }
+            let mut expanded = alias.path.clone();
+            expanded.extend_from_slice(&path[1..]);
+            resolved.extend(resolve_path_inner(
+                resolver,
+                context,
+                &expanded,
+                alias.absolute_external,
+                alias_depth + 1,
+            ));
+        }
+        if !glob_may_bind_root || type_bound {
+            return resolved;
+        }
+        if unknown_namespace {
+            // Only an internal glob proves the name exists; an external glob resolves any name.
+            if let Some(glob_resolved) = resolve_glob_path(resolver, context, path, alias_depth) {
+                let ambiguous = glob_resolved
+                    .into_iter()
+                    .filter(|target| {
+                        target.1 == TargetScope::InternalModule && !resolved.contains(target)
+                    })
+                    .map(|(target, _)| target);
+                resolver
+                    .ambiguous_root_targets
+                    .borrow_mut()
+                    .extend(ambiguous);
+            }
+            return resolved;
+        }
     }
     let (base, remainder) = match path[0].as_str() {
         "crate" => ("crate".to_owned(), &path[1..]),
@@ -247,7 +285,14 @@ fn resolve_path_inner(
                     .contains(first)
             {
                 return vec![(first.to_owned(), TargetScope::ExternalCrate)];
-            } else if first == "Self" || context.source_variant.declared_items.contains(first) {
+            } else if first == "Self"
+                || if path.len() > 1 {
+                    &context.source_variant.declared_type_items
+                } else {
+                    &context.source_variant.declared_items
+                }
+                .contains(first)
+            {
                 return vec![(
                     context.source_module.to_owned(),
                     TargetScope::InternalModule,
@@ -280,11 +325,17 @@ fn resolve_path_inner(
                 if segment == "self" && index + 1 == remainder.len() {
                     break;
                 }
+                let roots_more_segments = index + 1 < remainder.len();
                 let declared_item = resolver.records.get(&candidate).is_some_and(|record| {
-                    record
-                        .variants
-                        .iter()
-                        .any(|variant| variant.declared_items.contains(segment))
+                    record.variants.iter().any(|variant| {
+                        if roots_more_segments {
+                            // A use binding's namespace is unknown, so it may still root the path.
+                            variant.declared_type_items.contains(segment)
+                                || variant.use_aliases.contains_key(segment)
+                        } else {
+                            variant.declared_items.contains(segment)
+                        }
+                    })
                 }) || context
                     .exported_items
                     .get(&candidate)
@@ -304,6 +355,79 @@ fn resolve_path_inner(
         .unwrap_or(&candidate)
         .to_owned();
     vec![(external, TargetScope::ExternalCrate)]
+}
+
+enum AliasNamespace {
+    Type,
+    Value,
+    Unknown,
+}
+
+/// The namespace of the item an alias imports, known only for items declared in this crate.
+fn alias_namespace(
+    resolver: &PathResolver<'_>,
+    context: &PathResolutionContext<'_>,
+    alias: &UseAlias,
+    alias_depth: usize,
+) -> AliasNamespace {
+    let Some((name, parent)) = alias.path.split_last() else {
+        return AliasNamespace::Unknown;
+    };
+    if alias.absolute_external || parent.is_empty() {
+        return AliasNamespace::Unknown;
+    }
+    let parents = resolve_path_inner(resolver, context, parent, false, alias_depth + 1);
+    let mut namespace = AliasNamespace::Unknown;
+    for (module, scope) in parents {
+        if scope != TargetScope::InternalModule {
+            return AliasNamespace::Unknown;
+        }
+        let Some(record) = resolver.records.get(&module) else {
+            return AliasNamespace::Unknown;
+        };
+        if context.all_modules.contains(&format!("{module}::{name}"))
+            || record
+                .variants
+                .iter()
+                .any(|variant| variant.declared_type_items.contains(name))
+        {
+            return AliasNamespace::Type;
+        }
+        // A glob import there may add a type of the same name beside the declared value: another
+        // module exposes only its public globs, and this module's globs are those in scope here.
+        let glob_may_add_type = if module == context.source_module {
+            resolve_glob_path(
+                resolver,
+                context,
+                &[name.clone(), String::new()],
+                alias_depth + 1,
+            )
+            .is_some()
+        } else {
+            record
+                .variants
+                .iter()
+                .any(|variant| !variant.public_glob_imports.is_empty())
+        };
+        if glob_may_add_type
+            || record
+                .variants
+                .iter()
+                .any(|variant| variant.use_aliases.contains_key(name))
+        {
+            return AliasNamespace::Unknown;
+        }
+        if record
+            .variants
+            .iter()
+            .any(|variant| variant.declared_items.contains(name))
+        {
+            namespace = AliasNamespace::Value;
+        } else {
+            return AliasNamespace::Unknown;
+        }
+    }
+    namespace
 }
 
 fn resolve_glob_path(

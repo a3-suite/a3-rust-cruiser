@@ -85,6 +85,27 @@ pub(crate) fn declared_item_names(file: &File, cfg_context: &CfgContext) -> BTre
     names
 }
 
+/// Names declared in the type namespace, the only ones that can root a path of two or more segments.
+pub(crate) fn declared_type_names(file: &File, cfg_context: &CfgContext) -> BTreeSet<String> {
+    file.items
+        .iter()
+        .filter(|item| {
+            matches!(
+                item,
+                Item::Enum(_)
+                    | Item::ExternCrate(_)
+                    | Item::Mod(_)
+                    | Item::Struct(_)
+                    | Item::Trait(_)
+                    | Item::TraitAlias(_)
+                    | Item::Type(_)
+                    | Item::Union(_)
+            ) && cfg_context.evaluate_attributes(item_attributes(item)) != CfgDecision::Inactive
+        })
+        .filter_map(declared_item_name)
+        .collect()
+}
+
 pub(crate) fn public_item_names(file: &File, cfg_context: &CfgContext) -> BTreeSet<String> {
     file.items
         .iter()
