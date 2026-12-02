@@ -543,12 +543,12 @@ fn should_serde_associated_function_path_of_same_module_type_is_conformant() {
 }
 
 #[test]
-fn should_serde_path_of_same_module_item_beside_glob_import_is_indeterminate() {
+fn should_serde_path_rooted_at_same_module_type_beside_glob_type_is_local() {
     // Arrange
-    let fixture = policy_sensitive_fixture("serde-same-module-item-beside-glob");
+    let fixture = policy_sensitive_fixture("serde-same-module-type-beside-glob-type");
     fixture.write(
         "src/main.rs",
-        "mod other;\nuse other::*;\n#[allow(non_snake_case)]\nfn Warning() {}\nstruct Model {\n    #[serde(skip_serializing_if = \"Warning::is_default\")]\n    value: usize,\n}\nfn main() {}\n",
+        "mod other;\nuse other::*;\nstruct Warning;\nimpl Warning { fn is_default(_: &usize) -> bool { true } }\nstruct Model {\n    #[serde(skip_serializing_if = \"Warning::is_default\")]\n    value: usize,\n}\nfn main() {}\n",
     );
     fixture.write(
         "src/other.rs",
@@ -556,10 +556,44 @@ fn should_serde_path_of_same_module_item_beside_glob_import_is_indeterminate() {
     );
 
     // Act
-    let report = completed_json(&run_check(&fixture, "json"), 2);
+    let report = completed_json(&run_check(&fixture, "json"), 0);
 
     // Assert
-    assert_issue(&report, "analysis.unsupported-name-resolution");
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+    assert!(!dependency_exists(
+        &report,
+        "crate",
+        "crate::other",
+        "path-reference",
+        "internal-module"
+    ));
+}
+
+#[test]
+fn should_serde_path_rooted_at_same_module_value_resolves_glob_type() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("serde-same-module-item-beside-glob");
+    fixture.write(
+        "src/main.rs",
+        "mod other;\nuse other::*;\nfn Warning() {}\nstruct Model {\n    #[serde(skip_serializing_if = \"Warning::is_default\")]\n    value: usize,\n}\nfn main() {}\n",
+    );
+    fixture.write(
+        "src/other.rs",
+        "pub struct Warning;\nimpl Warning { pub fn is_default(_: &usize) -> bool { true } }\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+    assert!(dependency_exists(
+        &report,
+        "crate",
+        "crate::other",
+        "path-reference",
+        "internal-module"
+    ));
 }
 
 #[test]
@@ -2365,6 +2399,24 @@ fn should_uses_in_inactive_cfg_expression_blocks_are_excluded_before_name_resolu
         "src/main.rs",
         "fn main() {\n    #[cfg(target_os = \"definitely-not-a-target\")]\n    {\n        use missing::Block;\n    }\n    #[cfg(target_os = \"definitely-not-a-target\")]\n    if true {\n        use missing::Branch;\n    }\n}\n",
     );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert_eq!(report["decision"], "conformant");
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+}
+
+#[test]
+fn should_builtin_attribute_names_beside_glob_import_are_not_dependencies() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("builtin-attribute-beside-glob");
+    fixture.write(
+        "src/main.rs",
+        "mod other;\nuse other::*;\n#[allow(dead_code)]\nfn unused() {}\n#[cfg(not(test))]\nfn active() {}\n#[cfg_attr(test, allow(dead_code))]\nfn tested() {}\n#[derive(Debug)]\nstruct Model;\n#[inline]\nfn main() {}\n",
+    );
+    fixture.write("src/other.rs", "pub fn value() {}\n");
 
     // Act
     let report = completed_json(&run_check(&fixture, "json"), 0);

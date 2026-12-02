@@ -479,10 +479,13 @@ impl<'ast> Visit<'ast> for PathVisitor<'_> {
                 CfgDecision::Unknown => self.cfg_spans.push(attribute.span().start()),
                 CfgDecision::Active | CfgDecision::Inactive => {}
             }
+            // Its name and predicate tokens are not paths to items.
+            return;
         } else if attribute.path().is_ident("derive") {
             if !known_builtin_derive(attribute, &self.aliases, self.external_crates) {
                 self.macro_spans.push(attribute.span().start());
             }
+            return;
         } else if let Some(paths) = dependency_neutral_attribute_paths(attribute) {
             if self.observe_attribute_paths {
                 for (path, evidence_span) in paths {
@@ -497,11 +500,17 @@ impl<'ast> Visit<'ast> for PathVisitor<'_> {
                 }
             }
             return;
-        } else if !attribute
+        } else if attribute
             .path()
             .get_ident()
             .is_some_and(|name| is_builtin_attribute_name(&name.to_string()))
         {
+            // The name of a built-in attribute is not a path to an item; only its value can be.
+            if let syn::Meta::NameValue(value) = &attribute.meta {
+                self.visit_expr(&value.value);
+            }
+            return;
+        } else {
             self.macro_spans.push(attribute.span().start());
         }
         syn::visit::visit_attribute(self, attribute);

@@ -386,15 +386,12 @@ impl Observer {
             let declared_item_shadow = requires_complete_resolution
                 && path_segments.len() > 1
                 && path.leading_colon.is_none()
-                // A same-module item is ambiguous only when another name could also bind the root:
-                // a prelude, language, or crate name, or a glob import whose item may sit in another
-                // namespace than the declared one.
+                // A same-module item is ambiguous only when it hides a prelude, language, or crate name.
                 && path_segments.first().is_some_and(|first| {
                     !matches!(first.as_str(), "crate" | "self" | "super")
                         && !observed_path.aliases.contains_key(first)
                         && variant.declared_items.contains(first)
-                        && (!observed_path.glob_imports.is_empty()
-                            || known_language_name(first)
+                        && (known_language_name(first)
                             || (!variant.no_implicit_prelude && known_prelude_name(first))
                             || known_external_crate(first)
                             || self.external_crates.contains(first))
