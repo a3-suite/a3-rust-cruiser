@@ -526,6 +526,43 @@ fn should_serde_prelude_function_path_is_conformant() {
 }
 
 #[test]
+fn should_serde_associated_function_path_of_same_module_type_is_conformant() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("serde-same-module-associated-function-path");
+    fixture.write(
+        "src/main.rs",
+        "struct Model {\n    #[serde(skip_serializing_if = \"Warning::is_default\")]\n    value: Warning,\n}\nstruct Warning;\nimpl Warning { fn is_default(&self) -> bool { true } }\nfn main() {}\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert_eq!(report["decision"], "conformant");
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+}
+
+#[test]
+fn should_serde_path_of_same_module_item_beside_glob_import_is_indeterminate() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("serde-same-module-item-beside-glob");
+    fixture.write(
+        "src/main.rs",
+        "mod other;\nuse other::*;\n#[allow(non_snake_case)]\nfn Warning() {}\nstruct Model {\n    #[serde(skip_serializing_if = \"Warning::is_default\")]\n    value: usize,\n}\nfn main() {}\n",
+    );
+    fixture.write(
+        "src/other.rs",
+        "pub struct Warning;\nimpl Warning { pub fn is_default(_: &usize) -> bool { true } }\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 2);
+
+    // Assert
+    assert_issue(&report, "analysis.unsupported-name-resolution");
+}
+
+#[test]
 fn should_serde_function_path_observes_aliased_internal_dependency() {
     // Arrange
     let fixture = TempFixture::new("serde-aliased-internal-function-path");

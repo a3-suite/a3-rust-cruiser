@@ -847,6 +847,31 @@ test_maps:
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
       - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
+        symbol: logical_module_boundary_validation_integration_test::validation_report::should_serde_associated_function_path_of_same_module_type_is_conformant
+        partition: completed-check-request
+        guarantees:
+          - conformant-decision
+          - analysis-issues-present
+          - report-serialization-supported
+          - report-ordering-canonical
+          - report-decision-supported
+          - report-violations-present
+          - resolvable-syntax-has-no-possible-policy-impact
+      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
+        symbol: logical_module_boundary_validation_integration_test::validation_report::should_serde_path_of_same_module_item_beside_glob_import_is_indeterminate
+        partition: completed-check-request
+        guarantees:
+          - indeterminate-decision
+          - analysis-issues-present
+          - analysis-issue-code-supported
+          - possible-policy-impact-rule-ids-present
+          - analysis-observation-outcome-supported
+          - analysis-policy-impact-outcome-supported
+          - report-serialization-supported
+          - report-ordering-canonical
+          - report-decision-supported
+          - report-violations-present
+      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
         symbol: logical_module_boundary_validation_integration_test::validation_report::should_uses_in_inactive_cfg_expression_blocks_are_excluded_before_name_resolution
         partition: completed-check-request
         guarantees:
