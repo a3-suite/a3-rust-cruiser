@@ -46,7 +46,7 @@ jobs:
       runner: ubuntu-24.04
       language-profile: rust
       platform-manifest: .ci/platform-manifest.yml
-      toolchain-version: 1.98.0
+      toolchain-version: 1.100.0
       cargo-audit-version: 0.22.2
       jq-version: 1.7.1
       release-implementation: rust-cli-release

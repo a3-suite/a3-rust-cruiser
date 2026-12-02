@@ -3,7 +3,7 @@
   "kind": "ci-github-asset-lock",
   "sourceRevision": "74d6cc3a25347eae140a3463481b4d45770f32b2",
   "releaseTag": "v0.13.0",
-  "generatedAt": "2026-12-02T12:43Z",
+  "generatedAt": "2026-12-02T12:50Z",
   "assets": [
     {
       "path": ".ci/provider-action-pins.yml",
@@ -13,12 +13,12 @@
     {
       "path": ".github/workflows/quality-gate.yml",
       "canonicalSha256": "ff9b617655757a1b9235ffcfec5f9f464539430a0b78330599340262854260c6",
-      "appliedSha256": "34a66fa3a0cb7807dae3612277e7ea40bea82278ebc74a3c0179e8bf57e9cb27"
+      "appliedSha256": "6f052c044204e23afcacf72d723441d3ab0116b475c4452e92ef466c36d04e7d"
     },
     {
       "path": ".github/workflows/release-publication-caller.yml",
       "canonicalSha256": "5c391a35fff15e985f1c41e0f4862f8c6233d5037019394e61575c0f9884fc8a",
-      "appliedSha256": "0f1520149e944bff061667a46311dbcbcab10b1d71e23e8d09e6d3c531e0b2aa"
+      "appliedSha256": "e3b66954ad3179e75edbf42d91a516f1139c52e900b7517710cfc7430fcfd0d3"
     },
     {
       "path": ".github/workflows/release-publication-request.yml",
