@@ -64,6 +64,7 @@ impl Observer {
             variant,
             selected,
             all_modules,
+            analysis_profile,
             dependencies,
             issues,
         );
@@ -82,6 +83,7 @@ impl Observer {
             &scoped_uses,
             selected,
             all_modules,
+            analysis_profile,
             dependencies,
             issues,
         );
@@ -101,12 +103,14 @@ impl Observer {
         );
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn collect_top_level_use_dependencies(
         &self,
         source_id: &str,
         variant: &ModuleVariant,
         selected: &BTreeSet<String>,
         all_modules: &BTreeSet<String>,
+        analysis_profile: AnalysisProfile,
         dependencies: &mut Vec<Dependency>,
         issues: &mut Vec<AnalysisIssue>,
     ) {
@@ -125,6 +129,7 @@ impl Observer {
                     &top_level_scope,
                     selected,
                     all_modules,
+                    analysis_profile,
                 );
                 dependencies.extend(use_dependencies);
                 issues.extend(use_issues);
@@ -182,6 +187,7 @@ impl Observer {
         scoped_uses: &[ScopedUse],
         selected: &BTreeSet<String>,
         all_modules: &BTreeSet<String>,
+        analysis_profile: AnalysisProfile,
         dependencies: &mut Vec<Dependency>,
         issues: &mut Vec<AnalysisIssue>,
     ) {
@@ -197,6 +203,7 @@ impl Observer {
                 &scoped_scope,
                 selected,
                 all_modules,
+                analysis_profile,
             );
             dependencies.extend(use_dependencies);
             issues.extend(use_issues);
@@ -284,7 +291,7 @@ impl Observer {
                 &self.self_crate_aliases,
                 &self.exported_items,
             );
-            let resolved = resolver.resolve_path(
+            let mut resolved = resolver.resolve_path(
                 source_id,
                 variant,
                 &observed_scope,
@@ -292,6 +299,18 @@ impl Observer {
                 path.leading_colon.is_some(),
                 all_modules,
             );
+            if let Some(issue) = self.take_root_ambiguity(
+                &resolver,
+                &mut resolved,
+                analysis_profile,
+                source_id,
+                self.evidence(&variant.path, evidence_span),
+                &path_segments,
+                DependencyKind::PathReference,
+            ) {
+                issues.push(issue);
+                continue;
+            }
             let may_reference_internal = resolver.may_reference_internal_module(
                 source_id,
                 &observed_path.aliases,
@@ -440,6 +459,55 @@ impl Observer {
         }
     }
 
+    /// Reports a path whose root an alias of unknown namespace and an internal glob may both bind,
+    /// with every internal candidate; source-union observes all of them instead.
+    #[allow(clippy::too_many_arguments)]
+    fn take_root_ambiguity(
+        &self,
+        resolver: &PathResolver<'_>,
+        resolved: &mut Vec<(String, TargetScope)>,
+        analysis_profile: AnalysisProfile,
+        source_id: &str,
+        evidence: SourceEvidence,
+        path: &[String],
+        kind: DependencyKind,
+    ) -> Option<AnalysisIssue> {
+        let ambiguous = resolver.take_ambiguous_root_targets();
+        if ambiguous.is_empty() {
+            return None;
+        }
+        if analysis_profile != AnalysisProfile::Compilation {
+            resolved.extend(
+                ambiguous
+                    .into_iter()
+                    .map(|target| (target, TargetScope::InternalModule)),
+            );
+            return None;
+        }
+        let mut candidate_targets = resolved
+            .iter()
+            .filter(|(_, scope)| *scope == TargetScope::InternalModule)
+            .map(|(target, _)| target.clone())
+            .chain(ambiguous)
+            .filter(|target| target != source_id)
+            .collect::<Vec<_>>();
+        candidate_targets.sort();
+        candidate_targets.dedup();
+        Some(AnalysisIssue::unresolved_dependency_candidate(
+            "analysis.unsupported-name-resolution",
+            format!(
+                "unable to prove a unique resolution for path {}",
+                path_to_string(path)
+            ),
+            source_id,
+            source_id.to_owned(),
+            evidence,
+            candidate_targets,
+            vec![kind],
+        ))
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn collect_use(
         &self,
         source_id: &str,
@@ -448,6 +516,7 @@ impl Observer {
         resolution_scope: &ResolutionScope<'_>,
         selected: &BTreeSet<String>,
         all_modules: &BTreeSet<String>,
+        analysis_profile: AnalysisProfile,
     ) -> (Vec<Dependency>, Vec<AnalysisIssue>) {
         let mut dependencies = Vec::new();
         let mut issues = Vec::new();
@@ -476,6 +545,18 @@ impl Observer {
                 use_item.leading_colon.is_some(),
                 all_modules,
             );
+            if let Some(issue) = self.take_root_ambiguity(
+                &resolver,
+                &mut resolved,
+                analysis_profile,
+                source_id,
+                self.evidence(&source_variant.path, use_item.span().start()),
+                &path,
+                kind,
+            ) {
+                issues.push(issue);
+                continue;
+            }
             if resolved.is_empty()
                 && let Some(first) = path.first().filter(|first| {
                     known_external_crate(first) || self.external_crates.contains(*first)

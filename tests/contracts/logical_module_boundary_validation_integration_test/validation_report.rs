@@ -563,6 +563,75 @@ fn should_serde_path_of_same_module_item_beside_glob_import_is_indeterminate() {
 }
 
 #[test]
+fn should_internal_glob_type_beside_external_alias_is_indeterminate() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("internal-glob-type-beside-external-alias");
+    fixture.write(
+        "src/main.rs",
+        "mod other;\nuse other::*;\nuse std::mem::drop as Warning;\nfn main() { let _ = Warning::is_default; }\n",
+    );
+    fixture.write(
+        "src/other.rs",
+        "pub struct Warning;\nimpl Warning { pub fn is_default() -> bool { true } }\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 2);
+
+    // Assert
+    assert_issue(&report, "analysis.unsupported-name-resolution");
+}
+
+#[test]
+fn should_alias_beside_glob_reexported_type_is_indeterminate() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("alias-of-value-beside-glob-reexported-type");
+    fixture.write(
+        "src/main.rs",
+        "mod api;\nmod other;\nmod types;\nuse other::*;\nuse api::Warning as Alias;\nfn main() { let _ = Alias::is_default; }\n",
+    );
+    fixture.write(
+        "src/api.rs",
+        "pub use crate::types::*;\npub fn Warning() {}\n",
+    );
+    fixture.write(
+        "src/types.rs",
+        "pub struct Warning;\nimpl Warning { pub fn is_default() -> bool { true } }\n",
+    );
+    fixture.write(
+        "src/other.rs",
+        "pub struct Alias;\nimpl Alias { pub fn is_default() -> bool { true } }\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 2);
+
+    // Assert
+    assert_issue(&report, "analysis.unsupported-name-resolution");
+    assert_eq!(
+        report["analysis_issues"][0]["observation"]["candidate_targets"],
+        serde_json::json!(["crate::api", "crate::other"])
+    );
+}
+
+#[test]
+fn should_use_rooted_at_alias_beside_glob_module_is_indeterminate() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("use-rooted-at-alias-beside-glob-module");
+    fixture.write(
+        "src/main.rs",
+        "mod other;\nuse other::*;\nuse std::mem::drop as Nested;\nuse Nested::Thing;\nfn main() {}\n",
+    );
+    fixture.write("src/other.rs", "pub mod Nested { pub struct Thing; }\n");
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 2);
+
+    // Assert
+    assert_issue(&report, "analysis.unsupported-name-resolution");
+}
+
+#[test]
 fn should_serde_function_path_observes_aliased_internal_dependency() {
     // Arrange
     let fixture = TempFixture::new("serde-aliased-internal-function-path");

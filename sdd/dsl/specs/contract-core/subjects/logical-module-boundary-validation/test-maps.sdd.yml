@@ -22,6 +22,24 @@ test_maps:
           - dependency-edges-present
           - dependency-target-scope-supported
       - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_glob_type_rooting_a_path_beside_same_module_value_is_observed
+        partition: compilation-profile-request
+        guarantees:
+          - dependency-edges-present
+          - dependency-target-scope-supported
+      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_glob_type_rooting_a_path_beside_value_alias_is_observed
+        partition: compilation-profile-request
+        guarantees:
+          - dependency-edges-present
+          - dependency-target-scope-supported
+      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_same_module_type_beside_glob_type_keeps_local_resolution
+        partition: compilation-profile-request
+        guarantees:
+          - dependency-edges-present
+          - dependency-target-scope-supported
+      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
         symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_supported_compilation_targets_select_their_entry_files
         partition: compilation-profile-request
         guarantees:
@@ -857,6 +875,48 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
+      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
+        symbol: logical_module_boundary_validation_integration_test::validation_report::should_internal_glob_type_beside_external_alias_is_indeterminate
+        partition: completed-check-request
+        guarantees:
+          - indeterminate-decision
+          - analysis-issues-present
+          - analysis-issue-code-supported
+          - possible-policy-impact-rule-ids-present
+          - analysis-observation-outcome-supported
+          - analysis-policy-impact-outcome-supported
+          - report-serialization-supported
+          - report-ordering-canonical
+          - report-decision-supported
+          - report-violations-present
+      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
+        symbol: logical_module_boundary_validation_integration_test::validation_report::should_alias_beside_glob_reexported_type_is_indeterminate
+        partition: completed-check-request
+        guarantees:
+          - indeterminate-decision
+          - analysis-issues-present
+          - analysis-issue-code-supported
+          - possible-policy-impact-rule-ids-present
+          - analysis-observation-outcome-supported
+          - analysis-policy-impact-outcome-supported
+          - report-serialization-supported
+          - report-ordering-canonical
+          - report-decision-supported
+          - report-violations-present
+      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
+        symbol: logical_module_boundary_validation_integration_test::validation_report::should_use_rooted_at_alias_beside_glob_module_is_indeterminate
+        partition: completed-check-request
+        guarantees:
+          - indeterminate-decision
+          - analysis-issues-present
+          - analysis-issue-code-supported
+          - possible-policy-impact-rule-ids-present
+          - analysis-observation-outcome-supported
+          - analysis-policy-impact-outcome-supported
+          - report-serialization-supported
+          - report-ordering-canonical
+          - report-decision-supported
+          - report-violations-present
       - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
         symbol: logical_module_boundary_validation_integration_test::validation_report::should_serde_path_of_same_module_item_beside_glob_import_is_indeterminate
         partition: completed-check-request

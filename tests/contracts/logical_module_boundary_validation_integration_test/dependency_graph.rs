@@ -1483,3 +1483,81 @@ fn should_observe_workspace_member_with_project_relative_evidence() {
         assert_execution_failure(&unknown_target, "target not found");
     }
 }
+
+#[test]
+fn should_glob_type_rooting_a_path_beside_same_module_value_is_observed() {
+    // Arrange
+    let fixture = TempFixture::new("glob-type-beside-same-module-value");
+    fixture.write(
+        "src/main.rs",
+        "mod other;\nuse other::*;\nfn Warning() {}\nfn main() { let _ = Warning::is_default; }\n",
+    );
+    fixture.write(
+        "src/other.rs",
+        "pub struct Warning;\nimpl Warning { pub fn is_default() -> bool { true } }\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert!(dependency_exists(
+        &report,
+        "crate",
+        "crate::other",
+        "path-reference",
+        "internal-module"
+    ));
+}
+
+#[test]
+fn should_glob_type_rooting_a_path_beside_value_alias_is_observed() {
+    // Arrange
+    let fixture = TempFixture::new("glob-type-beside-value-alias");
+    fixture.write(
+        "src/main.rs",
+        "mod other;\nuse other::*;\nuse self::local_fn as Warning;\nfn local_fn() {}\nfn main() { let _ = Warning::is_default; }\n",
+    );
+    fixture.write(
+        "src/other.rs",
+        "pub struct Warning;\nimpl Warning { pub fn is_default() -> bool { true } }\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert!(dependency_exists(
+        &report,
+        "crate",
+        "crate::other",
+        "path-reference",
+        "internal-module"
+    ));
+}
+
+#[test]
+fn should_same_module_type_beside_glob_type_keeps_local_resolution() {
+    // Arrange
+    let fixture = TempFixture::new("same-module-type-beside-glob-type");
+    fixture.write(
+        "src/main.rs",
+        "mod other;\nuse other::*;\nstruct Warning;\nimpl Warning { fn is_default() -> bool { true } }\nfn main() { let _ = Warning::is_default; }\n",
+    );
+    fixture.write(
+        "src/other.rs",
+        "pub struct Warning;\nimpl Warning { pub fn is_default() -> bool { true } }\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert!(!dependency_exists(
+        &report,
+        "crate",
+        "crate::other",
+        "path-reference",
+        "internal-module"
+    ));
+}
