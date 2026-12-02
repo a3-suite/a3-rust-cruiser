@@ -15,8 +15,8 @@ pub(super) use macro_safety::local_macro_safety_bindings;
 pub(super) use macro_syntax::{resolves_to_standard_thread_local, thread_local_declarations};
 pub(super) use module_index::{
     UseAlias, UseBinding, declared_external_crate_aliases, declared_item_names,
-    declared_macro_bindings, declared_self_crate_aliases, flatten_use_tree, glob_imports,
-    has_no_implicit_prelude, has_path_attribute, is_crate_visible, item_attributes,
+    declared_macro_bindings, declared_self_crate_aliases, declared_type_names, flatten_use_tree,
+    glob_imports, has_no_implicit_prelude, has_path_attribute, is_crate_visible, item_attributes,
     local_macro_bindings, path_to_string, public_glob_imports, public_item_names,
     public_use_bindings, syn_path_segments, use_aliases,
 };

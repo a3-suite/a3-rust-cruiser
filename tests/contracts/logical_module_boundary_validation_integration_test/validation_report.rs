@@ -526,6 +526,146 @@ fn should_serde_prelude_function_path_is_conformant() {
 }
 
 #[test]
+fn should_serde_associated_function_path_of_same_module_type_is_conformant() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("serde-same-module-associated-function-path");
+    fixture.write(
+        "src/main.rs",
+        "struct Model {\n    #[serde(skip_serializing_if = \"Warning::is_default\")]\n    value: Warning,\n}\nstruct Warning;\nimpl Warning { fn is_default(&self) -> bool { true } }\nfn main() {}\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert_eq!(report["decision"], "conformant");
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+}
+
+#[test]
+fn should_serde_path_rooted_at_same_module_type_beside_glob_type_is_local() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("serde-same-module-type-beside-glob-type");
+    fixture.write(
+        "src/main.rs",
+        "mod other;\nuse other::*;\nstruct Warning;\nimpl Warning { fn is_default(_: &usize) -> bool { true } }\nstruct Model {\n    #[serde(skip_serializing_if = \"Warning::is_default\")]\n    value: usize,\n}\nfn main() {}\n",
+    );
+    fixture.write(
+        "src/other.rs",
+        "pub struct Warning;\nimpl Warning { pub fn is_default(_: &usize) -> bool { true } }\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+    assert!(!dependency_exists(
+        &report,
+        "crate",
+        "crate::other",
+        "path-reference",
+        "internal-module"
+    ));
+}
+
+#[test]
+fn should_serde_path_rooted_at_same_module_value_resolves_glob_type() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("serde-same-module-item-beside-glob");
+    fixture.write(
+        "src/main.rs",
+        "mod other;\nuse other::*;\nfn Warning() {}\nstruct Model {\n    #[serde(skip_serializing_if = \"Warning::is_default\")]\n    value: usize,\n}\nfn main() {}\n",
+    );
+    fixture.write(
+        "src/other.rs",
+        "pub struct Warning;\nimpl Warning { pub fn is_default(_: &usize) -> bool { true } }\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+    assert!(dependency_exists(
+        &report,
+        "crate",
+        "crate::other",
+        "path-reference",
+        "internal-module"
+    ));
+}
+
+#[test]
+fn should_internal_glob_type_beside_external_alias_is_indeterminate() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("internal-glob-type-beside-external-alias");
+    fixture.write(
+        "src/main.rs",
+        "mod other;\nuse other::*;\nuse std::mem::drop as Warning;\nfn main() { let _ = Warning::is_default; }\n",
+    );
+    fixture.write(
+        "src/other.rs",
+        "pub struct Warning;\nimpl Warning { pub fn is_default() -> bool { true } }\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 2);
+
+    // Assert
+    assert_issue(&report, "analysis.unsupported-name-resolution");
+}
+
+#[test]
+fn should_alias_beside_glob_reexported_type_is_indeterminate() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("alias-of-value-beside-glob-reexported-type");
+    fixture.write(
+        "src/main.rs",
+        "mod api;\nmod other;\nmod types;\nuse other::*;\nuse api::Warning as Alias;\nfn main() { let _ = Alias::is_default; }\n",
+    );
+    fixture.write(
+        "src/api.rs",
+        "pub use crate::types::*;\npub fn Warning() {}\n",
+    );
+    fixture.write(
+        "src/types.rs",
+        "pub struct Warning;\nimpl Warning { pub fn is_default() -> bool { true } }\n",
+    );
+    fixture.write(
+        "src/other.rs",
+        "pub struct Alias;\nimpl Alias { pub fn is_default() -> bool { true } }\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 2);
+
+    // Assert
+    assert_issue(&report, "analysis.unsupported-name-resolution");
+    assert_eq!(
+        report["analysis_issues"][0]["observation"]["candidate_targets"],
+        serde_json::json!(["crate::api", "crate::other"])
+    );
+}
+
+#[test]
+fn should_use_rooted_at_alias_beside_glob_module_is_indeterminate() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("use-rooted-at-alias-beside-glob-module");
+    fixture.write(
+        "src/main.rs",
+        "mod other;\nuse other::*;\nuse std::mem::drop as Nested;\nuse Nested::Thing;\nfn main() {}\n",
+    );
+    fixture.write("src/other.rs", "pub mod Nested { pub struct Thing; }\n");
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 2);
+
+    // Assert
+    assert_issue(&report, "analysis.unsupported-name-resolution");
+}
+
+#[test]
 fn should_serde_function_path_observes_aliased_internal_dependency() {
     // Arrange
     let fixture = TempFixture::new("serde-aliased-internal-function-path");
@@ -2235,6 +2375,28 @@ fn should_inactive_cfg_items_are_excluded_before_dependency_observation() {
 }
 
 #[test]
+fn should_items_disabled_by_nested_cfg_attr_are_excluded() {
+    // Arrange
+    let fixture = TempFixture::new("nested-cfg-attr-disabled-item");
+    fixture.write(
+        "src/main.rs",
+        "mod other;\n#[cfg_attr(all(), cfg_attr(all(), cfg(any())))]\nfn inactive() { other::restricted(); }\nfn main() {}\n",
+    );
+    fixture.write("src/other.rs", "pub fn restricted() {}\n");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: forbidden-other\n    kind: forbidden\n    severity: error\n    from: [crate]\n    to: [crate::other]\n    dependency_kinds: [path-reference]\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert_eq!(report["decision"], "conformant");
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+}
+
+#[test]
 fn should_inactive_cfg_macro_statements_are_excluded_before_macro_observation() {
     // Arrange
     let fixture = policy_sensitive_fixture("inactive-cfg-macro-statement");
@@ -2249,6 +2411,81 @@ fn should_inactive_cfg_macro_statements_are_excluded_before_macro_observation() 
     // Assert
     assert_eq!(report["decision"], "conformant");
     assert_eq!(report["analysis_issues"], serde_json::json!([]));
+}
+
+#[test]
+fn should_uses_in_inactive_cfg_expression_blocks_are_excluded_before_name_resolution() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("inactive-cfg-expression-block-use");
+    fixture.write(
+        "src/main.rs",
+        "fn main() {\n    #[cfg(target_os = \"definitely-not-a-target\")]\n    {\n        use missing::Block;\n    }\n    #[cfg(target_os = \"definitely-not-a-target\")]\n    if true {\n        use missing::Branch;\n    }\n}\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert_eq!(report["decision"], "conformant");
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+}
+
+#[test]
+fn should_builtin_attribute_names_beside_glob_import_are_not_dependencies() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("builtin-attribute-beside-glob");
+    fixture.write(
+        "src/main.rs",
+        "mod other;\nuse other::*;\n#[allow(dead_code)]\nfn unused() {}\n#[cfg(not(test))]\nfn active() {}\n#[cfg_attr(test, allow(dead_code))]\nfn tested() {}\n#[derive(Debug)]\nstruct Model;\n#[inline]\nfn main() {}\n",
+    );
+    fixture.write("src/other.rs", "pub fn value() {}\n");
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert_eq!(report["decision"], "conformant");
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+}
+
+#[test]
+fn should_active_cfg_attr_contents_are_observed_like_plain_attributes() {
+    // Arrange
+    let fixture = TempFixture::new("active-cfg-attr-contents");
+    fixture.write(
+        "src/main.rs",
+        "#![cfg_attr(all(), windows_subsystem = \"windows\")]\nmod other;\nstruct Model {\n    #[cfg_attr(all(), serde(skip_serializing_if = \"other::skip\"))]\n    value: usize,\n    #[cfg_attr(any(), serde(skip_serializing_if = \"other::skip\"))]\n    inactive: usize,\n}\nfn main() {}\n",
+    );
+    fixture.write("src/other.rs", "pub fn skip(_: &usize) -> bool { true }\n");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: forbidden-other\n    kind: forbidden\n    severity: error\n    from: [crate]\n    to: [crate::other]\n    dependency_kinds: [path-reference]\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 1);
+
+    // Assert
+    assert_eq!(report["decision"], "non-conformant");
+    assert_eq!(report["violations"].as_array().map(Vec::len), Some(1));
+    assert_eq!(report["violations"][0]["evidence"]["line"], 4);
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+}
+
+#[test]
+fn should_unknown_attribute_macro_inside_active_cfg_attr_is_indeterminate() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("unknown-attribute-macro-inside-cfg-attr");
+    fixture.write(
+        "src/main.rs",
+        "#[cfg_attr(all(), custom::generate)]\nfn generated() {}\nfn main() {}\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 2);
+
+    // Assert
+    assert_eq!(report["decision"], "indeterminate");
 }
 
 #[test]

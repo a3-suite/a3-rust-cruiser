@@ -153,6 +153,10 @@ a3-rust-cruiser check --help
 
 SDDを正本として運用するプロジェクトでは`boundary-policy.yaml`を作成せず、SDD ownerが生成した`resolved-implementation-attribution` version 1を`--resolved-implementation-attribution`で指定します。`--policy`とは相互排他です。
 
+## ライセンス
+
+ライセンスは設定していません（LICENSE ファイルを同梱していません）。
+
 ## 関連情報
 
 - [成果物の運用（導入・利用の詳細）](docs/operations/README.md)

@@ -71,6 +71,27 @@ impl CfgContext {
         decision
     }
 
+    /// The attributes a `cfg_attr` applies when its predicate is active; none when it is not a
+    /// `cfg_attr`, its predicate is inactive or unknown, or it cannot be parsed.
+    pub(super) fn active_cfg_attr_contents(&self, attribute: &Attribute) -> Vec<Meta> {
+        if !attribute.path().is_ident("cfg_attr") {
+            return Vec::new();
+        }
+        let parser = Punctuated::<Meta, Token![,]>::parse_terminated;
+        let Ok(arguments) = attribute.parse_args_with(parser) else {
+            return Vec::new();
+        };
+        let mut arguments = arguments.into_iter();
+        let Some(predicate) = arguments.next() else {
+            return Vec::new();
+        };
+        if self.source_union || self.evaluate_meta(&predicate) == CfgDecision::Active {
+            arguments.collect()
+        } else {
+            Vec::new()
+        }
+    }
+
     pub(super) fn has_active_path_attribute(&self, attribute: &Attribute) -> bool {
         if attribute.path().is_ident("path") {
             return true;
@@ -107,8 +128,17 @@ impl CfgContext {
     }
 
     fn evaluate_cfg_attr(&self, attribute: &Attribute) -> CfgDecision {
+        match &attribute.meta {
+            Meta::List(list) => self.evaluate_cfg_attr_tokens(list.tokens.clone()),
+            _ => CfgDecision::Unknown,
+        }
+    }
+
+    /// Whether the item stays, from the `cfg` a `cfg_attr` applies, directly or through a nested
+    /// `cfg_attr`.
+    fn evaluate_cfg_attr_tokens(&self, tokens: proc_macro2::TokenStream) -> CfgDecision {
         let parser = Punctuated::<Meta, Token![,]>::parse_terminated;
-        let Ok(arguments) = attribute.parse_args_with(parser) else {
+        let Ok(arguments) = parser.parse2(tokens) else {
             return CfgDecision::Unknown;
         };
         let mut arguments = arguments.iter();
@@ -119,8 +149,11 @@ impl CfgContext {
             CfgDecision::Inactive => CfgDecision::Active,
             CfgDecision::Unknown => CfgDecision::Unknown,
             CfgDecision::Active => arguments
-                .filter(|meta| meta.path().is_ident("cfg"))
+                .filter(|meta| meta.path().is_ident("cfg") || meta.path().is_ident("cfg_attr"))
                 .map(|meta| match meta {
+                    Meta::List(list) if list.path.is_ident("cfg_attr") => {
+                        self.evaluate_cfg_attr_tokens(list.tokens.clone())
+                    }
                     Meta::List(list) => list
                         .parse_args::<Meta>()
                         .map_or(CfgDecision::Unknown, |meta| self.evaluate_meta(&meta)),
