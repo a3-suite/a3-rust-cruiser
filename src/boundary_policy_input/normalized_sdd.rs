@@ -29,7 +29,7 @@ pub(super) fn prepare(path: &Path) -> Result<String> {
 }
 
 fn parse(content: &str) -> Result<ResolvedImplementationAttributionDto> {
-    let attribution: ResolvedImplementationAttributionDto = serde_yaml::from_str(content)
+    let attribution: ResolvedImplementationAttributionDto = super::parse_yaml(content)
         .map_err(|error| CruiserError::parse("invalid resolved attribution YAML", error))?;
     validate_discriminator(&attribution)?;
     validate_provenance(&attribution.source_provenance)?;
