@@ -2375,6 +2375,28 @@ fn should_inactive_cfg_items_are_excluded_before_dependency_observation() {
 }
 
 #[test]
+fn should_items_disabled_by_nested_cfg_attr_are_excluded() {
+    // Arrange
+    let fixture = TempFixture::new("nested-cfg-attr-disabled-item");
+    fixture.write(
+        "src/main.rs",
+        "mod other;\n#[cfg_attr(all(), cfg_attr(all(), cfg(any())))]\nfn inactive() { other::restricted(); }\nfn main() {}\n",
+    );
+    fixture.write("src/other.rs", "pub fn restricted() {}\n");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: forbidden-other\n    kind: forbidden\n    severity: error\n    from: [crate]\n    to: [crate::other]\n    dependency_kinds: [path-reference]\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert_eq!(report["decision"], "conformant");
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+}
+
+#[test]
 fn should_inactive_cfg_macro_statements_are_excluded_before_macro_observation() {
     // Arrange
     let fixture = policy_sensitive_fixture("inactive-cfg-macro-statement");

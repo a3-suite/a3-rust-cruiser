@@ -128,8 +128,17 @@ impl CfgContext {
     }
 
     fn evaluate_cfg_attr(&self, attribute: &Attribute) -> CfgDecision {
+        match &attribute.meta {
+            Meta::List(list) => self.evaluate_cfg_attr_tokens(list.tokens.clone()),
+            _ => CfgDecision::Unknown,
+        }
+    }
+
+    /// Whether the item stays, from the `cfg` a `cfg_attr` applies, directly or through a nested
+    /// `cfg_attr`.
+    fn evaluate_cfg_attr_tokens(&self, tokens: proc_macro2::TokenStream) -> CfgDecision {
         let parser = Punctuated::<Meta, Token![,]>::parse_terminated;
-        let Ok(arguments) = attribute.parse_args_with(parser) else {
+        let Ok(arguments) = parser.parse2(tokens) else {
             return CfgDecision::Unknown;
         };
         let mut arguments = arguments.iter();
@@ -140,8 +149,11 @@ impl CfgContext {
             CfgDecision::Inactive => CfgDecision::Active,
             CfgDecision::Unknown => CfgDecision::Unknown,
             CfgDecision::Active => arguments
-                .filter(|meta| meta.path().is_ident("cfg"))
+                .filter(|meta| meta.path().is_ident("cfg") || meta.path().is_ident("cfg_attr"))
                 .map(|meta| match meta {
+                    Meta::List(list) if list.path.is_ident("cfg_attr") => {
+                        self.evaluate_cfg_attr_tokens(list.tokens.clone())
+                    }
                     Meta::List(list) => list
                         .parse_args::<Meta>()
                         .map_or(CfgDecision::Unknown, |meta| self.evaluate_meta(&meta)),
