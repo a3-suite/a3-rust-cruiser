@@ -439,6 +439,25 @@ test_maps:
         guarantees:
           - conformant-decision
       - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
+        symbol: logical_module_boundary_validation_integration_test::validation_report::should_active_cfg_attr_contents_are_observed_like_plain_attributes
+        partition: completed-check-request
+        guarantees:
+          - non-conformant-decision
+      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
+        symbol: logical_module_boundary_validation_integration_test::validation_report::should_unknown_attribute_macro_inside_active_cfg_attr_is_indeterminate
+        partition: completed-check-request
+        guarantees:
+          - indeterminate-decision
+          - analysis-issues-present
+          - analysis-issue-code-supported
+          - possible-policy-impact-rule-ids-present
+          - analysis-observation-outcome-supported
+          - analysis-policy-impact-outcome-supported
+          - report-serialization-supported
+          - report-ordering-canonical
+          - report-decision-supported
+          - report-violations-present
+      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
         symbol: logical_module_boundary_validation_integration_test::validation_report::should_standard_macro_arguments_are_observed_recursively
         partition: completed-check-request
         guarantees:

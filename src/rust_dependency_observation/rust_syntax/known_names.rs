@@ -40,6 +40,7 @@ pub(super) fn is_builtin_attribute_name(name: &str) -> bool {
             | "track_caller"
             | "used"
             | "warn"
+            | "windows_subsystem"
     )
 }
 

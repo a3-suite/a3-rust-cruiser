@@ -71,6 +71,27 @@ impl CfgContext {
         decision
     }
 
+    /// The attributes a `cfg_attr` applies when its predicate is active; none when it is not a
+    /// `cfg_attr`, its predicate is inactive or unknown, or it cannot be parsed.
+    pub(super) fn active_cfg_attr_contents(&self, attribute: &Attribute) -> Vec<Meta> {
+        if !attribute.path().is_ident("cfg_attr") {
+            return Vec::new();
+        }
+        let parser = Punctuated::<Meta, Token![,]>::parse_terminated;
+        let Ok(arguments) = attribute.parse_args_with(parser) else {
+            return Vec::new();
+        };
+        let mut arguments = arguments.into_iter();
+        let Some(predicate) = arguments.next() else {
+            return Vec::new();
+        };
+        if self.source_union || self.evaluate_meta(&predicate) == CfgDecision::Active {
+            arguments.collect()
+        } else {
+            Vec::new()
+        }
+    }
+
     pub(super) fn has_active_path_attribute(&self, attribute: &Attribute) -> bool {
         if attribute.path().is_ident("path") {
             return true;

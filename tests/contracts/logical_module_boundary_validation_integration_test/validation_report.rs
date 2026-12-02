@@ -2427,6 +2427,46 @@ fn should_builtin_attribute_names_beside_glob_import_are_not_dependencies() {
 }
 
 #[test]
+fn should_active_cfg_attr_contents_are_observed_like_plain_attributes() {
+    // Arrange
+    let fixture = TempFixture::new("active-cfg-attr-contents");
+    fixture.write(
+        "src/main.rs",
+        "#![cfg_attr(all(), windows_subsystem = \"windows\")]\nmod other;\nstruct Model {\n    #[cfg_attr(all(), serde(skip_serializing_if = \"other::skip\"))]\n    value: usize,\n    #[cfg_attr(any(), serde(skip_serializing_if = \"other::skip\"))]\n    inactive: usize,\n}\nfn main() {}\n",
+    );
+    fixture.write("src/other.rs", "pub fn skip(_: &usize) -> bool { true }\n");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: forbidden-other\n    kind: forbidden\n    severity: error\n    from: [crate]\n    to: [crate::other]\n    dependency_kinds: [path-reference]\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 1);
+
+    // Assert
+    assert_eq!(report["decision"], "non-conformant");
+    assert_eq!(report["violations"].as_array().map(Vec::len), Some(1));
+    assert_eq!(report["violations"][0]["evidence"]["line"], 4);
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+}
+
+#[test]
+fn should_unknown_attribute_macro_inside_active_cfg_attr_is_indeterminate() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("unknown-attribute-macro-inside-cfg-attr");
+    fixture.write(
+        "src/main.rs",
+        "#[cfg_attr(all(), custom::generate)]\nfn generated() {}\nfn main() {}\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 2);
+
+    // Assert
+    assert_eq!(report["decision"], "indeterminate");
+}
+
+#[test]
 fn should_inactive_cfg_fields_are_excluded_before_name_observation() {
     // Arrange
     let fixture = policy_sensitive_fixture("inactive-cfg-field");

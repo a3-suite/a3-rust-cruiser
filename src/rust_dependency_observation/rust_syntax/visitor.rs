@@ -70,6 +70,66 @@ pub(crate) struct PathVisitor<'a> {
     pub(crate) strict_path_spans: Vec<LineColumn>,
 }
 
+impl PathVisitor<'_> {
+    /// Handles an attribute an active `cfg_attr` applies like the same attribute written alone.
+    /// It is built here, outside the syntax tree being visited, so an expression in it cannot be
+    /// visited and is reported as an unsupported expansion instead.
+    fn visit_applied_attribute(&mut self, attribute: &Attribute, evidence_span: LineColumn) {
+        if attribute.path().is_ident("cfg") {
+            return;
+        }
+        if attribute.path().is_ident("cfg_attr") {
+            if self
+                .cfg_context
+                .evaluate_attributes(std::slice::from_ref(attribute))
+                == CfgDecision::Unknown
+            {
+                self.cfg_spans.push(evidence_span);
+            }
+            for meta in self.cfg_context.active_cfg_attr_contents(attribute) {
+                let applied = Attribute {
+                    meta,
+                    ..attribute.clone()
+                };
+                self.visit_applied_attribute(&applied, evidence_span);
+            }
+            return;
+        }
+        if attribute.path().is_ident("derive") {
+            if !known_builtin_derive(attribute, &self.aliases, self.external_crates) {
+                self.macro_spans.push(evidence_span);
+            }
+            return;
+        }
+        if let Some(paths) = dependency_neutral_attribute_paths(attribute) {
+            if self.observe_attribute_paths {
+                for (path, _) in paths {
+                    self.paths.push(ObservedPath {
+                        path,
+                        evidence_span,
+                        requires_complete_resolution: true,
+                        local_bindings: self.local_bindings.clone(),
+                        aliases: self.aliases.clone(),
+                        glob_imports: self.glob_imports.clone(),
+                    });
+                }
+            }
+            return;
+        }
+        let builtin = attribute
+            .path()
+            .get_ident()
+            .is_some_and(|name| is_builtin_attribute_name(&name.to_string()));
+        let literal_value = match &attribute.meta {
+            syn::Meta::NameValue(value) => matches!(value.value, syn::Expr::Lit(_)),
+            _ => true,
+        };
+        if !builtin || !literal_value {
+            self.macro_spans.push(evidence_span);
+        }
+    }
+}
+
 impl<'ast> Visit<'ast> for PathVisitor<'_> {
     fn visit_item(&mut self, item: &'ast Item) {
         match self.cfg_context.evaluate_attributes(item_attributes(item)) {
@@ -478,6 +538,13 @@ impl<'ast> Visit<'ast> for PathVisitor<'_> {
                 CfgDecision::Inactive if self.in_expr => self.inactive_expr_cfg = true,
                 CfgDecision::Unknown => self.cfg_spans.push(attribute.span().start()),
                 CfgDecision::Active | CfgDecision::Inactive => {}
+            }
+            for meta in self.cfg_context.active_cfg_attr_contents(attribute) {
+                let applied = Attribute {
+                    meta,
+                    ..attribute.clone()
+                };
+                self.visit_applied_attribute(&applied, attribute.span().start());
             }
             // Its name and predicate tokens are not paths to items.
             return;

@@ -212,7 +212,7 @@ contracts:
       name: check
     inputs:
       - name: project_and_policy
-        meaning: 解析対象のCargo project、source treeと、CLIが読むpolicy入力の組。違反する依存、解析できない構文、その構文が適用可能なruleへ影響するか、未解決依存の候補と許可先を含む。解決できる構文には、rustc の target cfg、Cargo の optional dependency feature、無効な cfg の item と cfg_attr の path module、字句 scope の use と local binding、依存中立の標準 macro と derive、提供元を証明できる依存中立の外部 macro、一意に安全な local macro、std の thread_local 宣言、module 内の pattern item macro、serde の既知関数 path 属性、依存中立の組み込み属性と serde 属性がある
+        meaning: 解析対象のCargo project、source treeと、CLIが読むpolicy入力の組。違反する依存、解析できない構文、その構文が適用可能なruleへ影響するか、未解決依存の候補と許可先を含む。解決できる構文には、rustc の target cfg、Cargo の optional dependency feature、無効な cfg の item と cfg_attr の path module、有効な cfg_attr が適用する属性、字句 scope の use と local binding、依存中立の標準 macro と derive、提供元を証明できる依存中立の外部 macro、一意に安全な local macro、std の thread_local 宣言、module 内の pattern item macro、serde の既知関数 path 属性、依存中立の組み込み属性と serde 属性がある
       - name: policy_source
         meaning: CLIが受け取るpolicy入力源の種類（BoundaryPolicy YAMLまたはresolved-implementation-attribution）
       - name: report_options
