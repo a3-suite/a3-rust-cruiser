@@ -493,6 +493,11 @@ test_maps:
         guarantees:
           - non-conformant-decision
       - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
+        symbol: logical_module_boundary_validation_integration_test::validation_report::should_futures_select_arms_observe_internal_paths
+        partition: completed-check-request
+        guarantees:
+          - non-conformant-decision
+      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
         symbol: logical_module_boundary_validation_integration_test::validation_report::should_confirmed_violations_are_non_conformant_even_with_possible_issues
         partition: completed-check-request
         guarantees:

@@ -16,7 +16,7 @@ use super::{
     macro_safety::{MacroDefinitionScope, local_macro_safety},
     macro_syntax::{
         is_dependency_neutral_expression_macro, is_dependency_neutral_token_macro,
-        is_dependency_observing_macro, is_json_macro, is_matches_macro,
+        is_dependency_observing_macro, is_futures_select_macro, is_json_macro, is_matches_macro,
         resolves_to_standard_thread_local, thread_local_declarations,
     },
     module_index::{
@@ -496,6 +496,8 @@ impl<'ast> Visit<'ast> for PathVisitor<'_> {
         if is_dependency_observing_macro(&identity) {
             let observed = if is_matches_macro(&identity) {
                 visit_matches_macro(self, macro_item.tokens.clone())
+            } else if is_futures_select_macro(&identity) {
+                visit_futures_select_macro(self, macro_item.tokens.clone())
             } else if is_json_macro(&identity) {
                 visit_json_macro(self, macro_item.tokens.clone())
             } else {
@@ -854,6 +856,64 @@ fn visit_matches_macro(visitor: &mut PathVisitor<'_>, tokens: TokenStream) -> bo
         visitor.visit_expr(&guard);
     }
     true
+}
+
+/// Arms are `pattern = future => body` or `default`/`complete => body`.
+/// Bodies are parsed as `match` arm bodies so that a block body may omit its
+/// trailing comma, as the futures macros accept.
+fn visit_futures_select_macro(visitor: &mut PathVisitor<'_>, tokens: TokenStream) -> bool {
+    let mut rest = tokens;
+    while !rest.is_empty() {
+        let Ok((head, arm, remaining)) = parse_futures_select_arm.parse2(rest) else {
+            return false;
+        };
+        if let Some((pattern, future)) = head {
+            visitor.visit_expr(&future);
+            visitor.visit_arm(&syn::Arm {
+                pat: pattern,
+                ..arm
+            });
+        } else {
+            visitor.visit_expr(&arm.body);
+        }
+        rest = remaining;
+    }
+    true
+}
+
+type FuturesSelectArm = (Option<(syn::Pat, syn::Expr)>, syn::Arm, TokenStream);
+
+fn parse_futures_select_arm(input: syn::parse::ParseStream<'_>) -> syn::Result<FuturesSelectArm> {
+    let head = if (input.peek(syn::Ident) && input.peek2(syn::Token![=>]))
+        && input
+            .fork()
+            .parse::<syn::Ident>()
+            .is_ok_and(|name| name == "default" || name == "complete")
+    {
+        input.parse::<syn::Ident>()?;
+        None
+    } else {
+        let pattern = syn::Pat::parse_multi_with_leading_vert(input)?;
+        input.parse::<syn::Token![=]>()?;
+        let future = input.parse::<syn::Expr>()?;
+        Some((pattern, future))
+    };
+    // The arm body is parsed by `syn::Arm`, which needs a pattern in front of it.
+    let mut arm_tokens: TokenStream = "_".parse().expect("`_` is a valid token stream");
+    arm_tokens.extend(input.parse::<TokenStream>()?);
+    let (arm, remaining) = (|stream: syn::parse::ParseStream<'_>| {
+        let arm = stream.parse::<syn::Arm>()?;
+        let remaining = stream.parse::<TokenStream>()?;
+        Ok((arm, remaining))
+    })
+    .parse2(arm_tokens)?;
+    if arm.guard.is_some() {
+        return Err(syn::Error::new(
+            proc_macro2::Span::call_site(),
+            "select arms take no guard",
+        ));
+    }
+    Ok((head, arm, remaining))
 }
 
 fn visit_json_macro(visitor: &mut PathVisitor<'_>, tokens: TokenStream) -> bool {

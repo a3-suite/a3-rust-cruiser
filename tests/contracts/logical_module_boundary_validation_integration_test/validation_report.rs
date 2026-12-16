@@ -492,6 +492,58 @@ fn should_nested_json_and_matches_guards_observe_internal_paths() {
 }
 
 #[test]
+fn should_futures_select_arms_observe_internal_paths() {
+    // Arrange
+    let fixture = TempFixture::new("futures-select-arm-paths");
+    fixture.write_manifest("[dependencies]\nfutures = \"0.3\"\n");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: forbid-pattern\n    kind: forbidden\n    severity: error\n    from: [crate]\n    to: [crate::pattern]\n  - id: forbid-future\n    kind: forbidden\n    severity: error\n    from: [crate]\n    to: [crate::future]\n  - id: forbid-body\n    kind: forbidden\n    severity: error\n    from: [crate]\n    to: [crate::body]\n  - id: forbid-fallback\n    kind: forbidden\n    severity: error\n    from: [crate]\n    to: [crate::fallback]\n",
+    );
+    fixture.write(
+        "src/main.rs",
+        "mod pattern;\nmod future;\nmod body;\nmod fallback;\nasync fn run() {\n    futures::select_biased! {\n        crate::pattern::Told(value) = crate::future::told() => { crate::body::handle(value) }\n        _ = crate::future::look() => crate::body::look(),\n        complete => crate::fallback::complete(),\n    }\n    futures::select! {\n        _ = crate::future::look() => {},\n        default => crate::fallback::idle(),\n    }\n}\nfn main() { let _ = run(); }\n",
+    );
+    fixture.write("src/pattern.rs", "pub struct Told(pub usize);\n");
+    fixture.write(
+        "src/future.rs",
+        "pub async fn told() -> crate::pattern::Told { crate::pattern::Told(1) }\npub async fn look() {}\n",
+    );
+    fixture.write(
+        "src/body.rs",
+        "pub fn handle(_: usize) {}\npub fn look() {}\n",
+    );
+    fixture.write(
+        "src/fallback.rs",
+        "pub fn complete() {}\npub fn idle() {}\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 1);
+
+    // Assert
+    assert_eq!(report["decision"], "non-conformant");
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+    for target in [
+        "crate::pattern",
+        "crate::future",
+        "crate::body",
+        "crate::fallback",
+    ] {
+        assert!(
+            dependency_exists(
+                &report,
+                "crate",
+                target,
+                "path-reference",
+                "internal-module"
+            ),
+            "{target}"
+        );
+    }
+}
+
+#[test]
 fn should_serde_function_paths_to_same_module_helpers_are_conformant() {
     // Arrange
     let fixture = policy_sensitive_fixture("serde-same-module-function-paths");
