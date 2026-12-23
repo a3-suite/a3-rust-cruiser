@@ -1800,3 +1800,48 @@ fn should_dependency_edges_report_positions_and_kinds_in_canonical_order() {
         ]
     );
 }
+
+#[test]
+// flow_id: item-macro-expansion-depth-boundary
+fn should_item_macro_chain_resolve_up_to_the_recursion_limit() {
+    // Arrange
+    let chain = |length: usize| {
+        let mut source = String::from("mod target;\n");
+        for index in 1..length {
+            source.push_str(&format!(
+                "macro_rules! step_{index} {{ () => {{ step_{}! {{}} }}; }}\n",
+                index + 1
+            ));
+        }
+        source.push_str(&format!(
+            "macro_rules! step_{length} {{ () => {{ use crate::target::Thing; }}; }}\nstep_1! {{}}\nfn main() {{}}\n"
+        ));
+        let fixture = TempFixture::new(&format!("macro-depth-{length}"));
+        fixture.write("src/main.rs", &source);
+        fixture.write("src/target.rs", "pub struct Thing;\n");
+        fixture.write("policy.yaml", "rules: []\n");
+        fixture
+    };
+
+    // Act
+    let at_limit = completed_json(&run_check(&chain(128), "json"), 0);
+    let over_limit = json_report(&run_check(&chain(129), "json"), 0);
+
+    // Assert
+    assert!(dependency_exists(
+        &at_limit,
+        "crate",
+        "crate::target",
+        "import",
+        "internal-module"
+    ));
+    assert_eq!(at_limit["analysis_issues"], serde_json::json!([]));
+    assert!(!dependency_exists(
+        &over_limit,
+        "crate",
+        "crate::target",
+        "import",
+        "internal-module"
+    ));
+    assert_ne!(over_limit["analysis_issues"], serde_json::json!([]));
+}

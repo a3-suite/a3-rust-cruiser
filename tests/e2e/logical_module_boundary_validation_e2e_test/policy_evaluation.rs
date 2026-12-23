@@ -118,8 +118,31 @@ fn should_circular_rule_is_independent_from_allowed_rules() {
     let cycle_path = violations[0]["cycle_path"]
         .as_array()
         .expect("cycle path array");
-    assert!(cycle_path.len() >= 3);
-    assert_eq!(cycle_path.first(), cycle_path.last());
+    assert_eq!(
+        cycle_path,
+        &["crate::application", "crate::domain", "crate::application"]
+    );
+
+    // Arrange
+    // A two-module cycle reads the same reversed, so the direction needs three modules.
+    let ring = TempFixture::new("three-module-cycle");
+    ring.write("src/main.rs", "mod a;\nmod b;\nmod c;\nfn main() {}\n");
+    ring.write("src/a.rs", "use crate::b::B;\npub struct A;\n");
+    ring.write("src/b.rs", "use crate::c::C;\npub struct B;\n");
+    ring.write("src/c.rs", "use crate::a::A;\npub struct C;\n");
+    ring.write(
+        "policy.yaml",
+        "rules:\n  - id: no-ring\n    kind: circular\n    severity: error\n    modules: ['crate::*']\n",
+    );
+
+    // Act
+    let ring_report = completed_json(&run_check(&ring, "json"), 1);
+
+    // Assert
+    assert_eq!(
+        ring_report["violations"][0]["cycle_path"],
+        serde_json::json!(["crate::a", "crate::b", "crate::c", "crate::a"])
+    );
 }
 
 #[test]

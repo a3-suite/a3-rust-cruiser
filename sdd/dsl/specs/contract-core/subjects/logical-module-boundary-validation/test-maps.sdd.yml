@@ -229,6 +229,11 @@ test_maps:
           - dependency-kind-supported
           - dependency-target-scope-supported
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_item_macro_chain_resolve_up_to_the_recursion_limit
+        partition: compilation-profile-request
+        guarantees:
+          - dependency-edges-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
         symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_multi_arm_runtime_item_macro_observes_generated_dependencies
         partition: compilation-profile-request
         guarantees:
@@ -332,6 +337,12 @@ test_maps:
           - invalid-policy-source-exits-with-three
           - invalid-boundary-policy-input-writes-stderr-diagnostic
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_invalid_policy_be_reported_before_dependency_observation
+        partition: invalid-boundary-policy-input
+        guarantees:
+          - invalid-policy-source-exits-with-three
+          - invalid-boundary-policy-input-writes-stderr-diagnostic
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
         symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_invalid_boundary_policy_rules_are_rejected
         partition: invalid-boundary-policy-input
         guarantees:
@@ -383,6 +394,21 @@ test_maps:
         partition: valid-resolved-implementation-attribution-input
         guarantees:
           - forbidden-resolved-attribution-edge-is-non-conformant
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_module_cycle_across_components_report_circular_violation
+        partition: valid-resolved-implementation-attribution-input
+        guarantees:
+          - cross-component-module-cycle-reported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_each_crossing_dependency_report_its_shortest_cycle
+        partition: valid-resolved-implementation-attribution-input
+        guarantees:
+          - cross-component-module-cycle-reported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_cyclic_resolved_dependency_declarations_are_rejected
+        partition: invalid-resolved-implementation-attribution-input
+        guarantees:
+          - invalid-policy-source-exits-with-three
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
         symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_resolved_component_dependencies_decide_edges_inside_one_scope
         partition: valid-resolved-implementation-attribution-input

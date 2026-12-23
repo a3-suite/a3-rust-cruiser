@@ -542,6 +542,185 @@ fn should_invalid_boundary_policy_rules_are_rejected() {
     }
 }
 
+#[test]
+fn should_invalid_policy_be_reported_before_dependency_observation() {
+    // Arrange
+    let fixture = TempFixture::new("policy-before-observation");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: missing-to\n    kind: forbidden\n    severity: error\n    from: [crate]\n",
+    );
+    fixture.write("Cargo.toml", "[package");
+
+    // Act
+    let output = run_check(&fixture, "json");
+
+    // Assert
+    assert_execution_failure(&output, "requires at least one to pattern");
+}
+
+fn mutual_dependency_fixture(label: &str, provider_component: &str) -> TempFixture {
+    let fixture = TempFixture::new(label);
+    fixture.write(
+        "src/main.rs",
+        "mod provider;\npub struct Marker;\nuse crate::provider::Provider;\nfn main() { let _ = Provider; }\n",
+    );
+    fixture.write(
+        "src/provider.rs",
+        "use crate::Marker;\npub struct Provider;\n",
+    );
+    let content = resolved_implementation_attribution(&fixture).replacen(
+        "component_dependencies: []",
+        &format!("  - observed_file_path: src/provider.rs\n    canonical_scope: fixture\n    component_id: {provider_component}\n    element_id: provider\ncomponent_dependencies:\n  - canonical_scope: fixture\n    from_component_id: application\n    to_component_id: provider"),
+        1,
+    );
+    fixture.write("resolved-implementation-attribution.sdd.yml", &content);
+    fixture
+}
+
+#[test]
+fn should_module_cycle_across_components_report_circular_violation() {
+    // Arrange
+    let across = mutual_dependency_fixture("cycle-across-components", "provider");
+    let inside = mutual_dependency_fixture("cycle-inside-component", "application");
+
+    // Act
+    let report = completed_json(&run_resolved_attribution_check(&across, &[]), 1);
+    let inside_report = completed_json(&run_resolved_attribution_check(&inside, &[]), 0);
+
+    // Assert
+    let circular = report["violations"]
+        .as_array()
+        .expect("violations array")
+        .iter()
+        .filter(|violation| violation["kind"] == "circular")
+        .collect::<Vec<_>>();
+    assert_eq!(circular.len(), 1);
+    assert_eq!(circular[0]["rule_id"], "sdd-v2-circular");
+    assert_eq!(
+        circular[0]["cycle_path"],
+        serde_json::json!(["crate", "crate::provider", "crate"])
+    );
+    assert_eq!(circular[0]["dependency_kind"], "import");
+    assert_eq!(circular[0]["evidence"]["path"], "src/main.rs");
+    assert_eq!(circular[0]["evidence"]["line"], 3);
+    assert_eq!(report["policy_evaluation"]["cycle_outcome"], "circular");
+    assert_eq!(inside_report["violations"], serde_json::json!([]));
+}
+
+#[test]
+fn should_each_crossing_dependency_report_its_shortest_cycle() {
+    // Arrange
+    let fixture = mutual_dependency_fixture("shortest-cycle", "provider");
+    fixture.write(
+        "src/main.rs",
+        "mod helper;\nmod other;\nmod provider;\npub struct Marker;\nuse crate::provider::Provider;\nfn main() { let _ = Provider; }\n",
+    );
+    fixture.write(
+        "src/provider.rs",
+        "use crate::Marker;\nuse crate::helper::Helper;\nuse crate::other::Other;\npub struct Provider;\n",
+    );
+    fixture.write("src/helper.rs", "use crate::Marker;\npub struct Helper;\n");
+    // The detour through `other` closes a longer cycle that is shortest for no crossing edge.
+    fixture.write(
+        "src/other.rs",
+        "use crate::helper::Helper;\npub struct Other;\n",
+    );
+    let path = "resolved-implementation-attribution.sdd.yml";
+    let content = std::fs::read_to_string(fixture.join(path))
+        .expect("attribution")
+        .replacen(
+            "component_dependencies:",
+            "  - observed_file_path: src/helper.rs\n    canonical_scope: fixture\n    component_id: provider\n    element_id: helper\n  - observed_file_path: src/other.rs\n    canonical_scope: fixture\n    component_id: provider\n    element_id: other\ncomponent_dependencies:",
+            1,
+        );
+    fixture.write(path, &content);
+
+    // Act
+    let report = completed_json(&run_resolved_attribution_check(&fixture, &[]), 1);
+
+    // Assert
+    let cycles = report["violations"]
+        .as_array()
+        .expect("violations array")
+        .iter()
+        .filter(|violation| violation["kind"] == "circular")
+        .map(|violation| violation["cycle_path"].clone())
+        .collect::<Vec<_>>();
+    assert_eq!(cycles.len(), 2);
+    for expected in [
+        serde_json::json!(["crate", "crate::provider", "crate"]),
+        serde_json::json!(["crate", "crate::provider", "crate::helper", "crate"]),
+    ] {
+        assert!(cycles.contains(&expected), "missing {expected}: {cycles:?}");
+    }
+}
+
+#[test]
+fn should_cyclic_resolved_dependency_declarations_are_rejected() {
+    // Arrange
+    let components = |edges: &[(&str, &str)]| {
+        let entries: String = edges
+            .iter()
+            .map(|(from, to)| {
+                format!("\n  - canonical_scope: fixture\n    from_component_id: {from}\n    to_component_id: {to}")
+            })
+            .collect();
+        format!("component_dependencies:{entries}")
+    };
+    let scopes = |edges: &[(&str, &str)]| {
+        let entries: String = edges
+            .iter()
+            .map(|(from, to)| {
+                format!("\n  - from_scope: {from}\n    to_scope: {to}\n    contract_refs:\n      - contract_id: contract.{from}")
+            })
+            .collect();
+        format!("scope_dependencies:{entries}")
+    };
+    let component_error = "resolved component dependencies must not be cyclic";
+    let scope_error = "resolved scope dependencies must not be cyclic";
+    let cases = [
+        (
+            "self-component",
+            "component_dependencies: []",
+            components(&[("a", "a")]),
+            component_error,
+        ),
+        (
+            "cyclic-components",
+            "component_dependencies: []",
+            components(&[("a", "b"), ("b", "c"), ("c", "a")]),
+            component_error,
+        ),
+        (
+            "self-scope",
+            "scope_dependencies: []",
+            scopes(&[("a", "a")]),
+            scope_error,
+        ),
+        (
+            "cyclic-scopes",
+            "scope_dependencies: []",
+            scopes(&[("a", "b"), ("b", "c"), ("c", "a")]),
+            scope_error,
+        ),
+    ];
+
+    for (label, empty, cyclic, expected) in cases {
+        let fixture = TempFixture::new(label);
+        let content = resolved_implementation_attribution(&fixture).replacen(empty, &cyclic, 1);
+        fixture.write("resolved-implementation-attribution.sdd.yml", &content);
+        // A broken manifest shows that the declaration is rejected before observation.
+        fixture.write("Cargo.toml", "[package");
+
+        // Act
+        let output = run_resolved_attribution_check(&fixture, &[]);
+
+        // Assert
+        assert_execution_failure(&output, expected);
+    }
+}
+
 fn assert_provenance_artifacts(report: &Value) {
     let artifacts = report["normalized_sdd_coverage"]["source_provenance"]["artifacts"]
         .as_array()
@@ -581,11 +760,17 @@ fn should_resolved_component_dependencies_decide_edges_inside_one_scope() {
         &attribute("provider", "\n  - canonical_scope: fixture\n    from_component_id: application\n    to_component_id: provider"),
     );
     let declared = run_resolved_attribution_check(&fixture, &[]);
+    fixture.write(
+        path,
+        &attribute("provider", "\n  - canonical_scope: fixture\n    from_component_id: provider\n    to_component_id: application"),
+    );
+    let reversed = run_resolved_attribution_check(&fixture, &[]);
 
     // Assert
     assert_completed_output(&same_component, 0, "conformant");
     assert_completed_output(&undeclared, 1, "non-conformant");
     assert_completed_output(&declared, 0, "conformant");
+    assert_completed_output(&reversed, 1, "non-conformant");
 }
 
 #[test]

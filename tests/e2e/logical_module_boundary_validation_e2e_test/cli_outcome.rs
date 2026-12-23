@@ -135,17 +135,39 @@ fn should_stdout_write_failure_exits_with_three() {
     let (child_stdout, peer) = UnixStream::pair().expect("socket pair should be created");
     drop(peer);
     let child_stdout = unsafe { File::from_raw_fd(child_stdout.into_raw_fd()) };
+    let fixture = dependency_fixture("report-write-failure", "domain");
+    fixture.write("policy.yaml", "rules: []\n");
+    let (report_stdout, report_peer) = UnixStream::pair().expect("socket pair should be created");
+    drop(report_peer);
+    let report_stdout = unsafe { File::from_raw_fd(report_stdout.into_raw_fd()) };
 
     // Act
-    let output = Command::new(binary)
+    let help = Command::new(binary)
         .arg("--help")
         .stdout(Stdio::from(child_stdout))
         .output()
         .expect("binary should run");
+    let report = Command::new(binary)
+        .arg("check")
+        .arg(fixture.path())
+        .arg("--policy")
+        .arg(fixture.join("policy.yaml"))
+        .arg("--package")
+        .arg(fixture.package())
+        .arg("--target")
+        .arg(fixture.target())
+        .args(["--target-triple", "x86_64-unknown-linux-gnu"])
+        .stdout(Stdio::from(report_stdout))
+        .output()
+        .expect("binary should run");
 
     // Assert
-    assert_eq!(output.status.code(), Some(3));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("failed to write validation result"));
+    for output in [help, report] {
+        assert_eq!(output.status.code(), Some(3));
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("failed to write validation result")
+        );
+    }
 }
 
 #[test]

@@ -123,6 +123,19 @@ fn finalize_inner(content: &str, project_root: &Path) -> Result<LoadedBoundaryPo
         declared_scope_dependencies.insert(relation);
     }
 
+    validate_acyclic(
+        "component",
+        declared_component_dependencies
+            .iter()
+            .map(|(scope, from, to)| ((scope, from), (scope, to))),
+    )?;
+    validate_acyclic(
+        "scope",
+        declared_scope_dependencies
+            .iter()
+            .map(|(from, to)| (from, to)),
+    )?;
+
     let mut artifacts = attribution
         .source_provenance
         .artifacts
@@ -151,6 +164,23 @@ fn finalize_inner(content: &str, project_root: &Path) -> Result<LoadedBoundaryPo
             },
         ),
     })
+}
+
+// The owner contract forbids cyclic declarations. Accepting one would let a dependency cycle
+// between components pass as conformant.
+fn validate_acyclic<T: Ord + Copy>(label: &str, edges: impl Iterator<Item = (T, T)>) -> Result<()> {
+    let mut remaining = edges.collect::<Vec<_>>();
+    while !remaining.is_empty() {
+        let targets = remaining.iter().map(|(_, to)| *to).collect::<BTreeSet<_>>();
+        let before = remaining.len();
+        remaining.retain(|(from, _)| targets.contains(from));
+        if remaining.len() == before {
+            return Err(invalid_boundary_policy_input(format!(
+                "resolved {label} dependencies must not be cyclic"
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn validate_discriminator(attribution: &ResolvedImplementationAttributionDto) -> Result<()> {

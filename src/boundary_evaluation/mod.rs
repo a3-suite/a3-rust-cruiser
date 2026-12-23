@@ -15,5 +15,5 @@ pub(crate) use model::{
 };
 #[cfg(test)]
 pub(crate) use model::{PolicyImpact, UnresolvedModuleAttribution};
-pub(crate) use normalized_sdd::assess_normalized_sdd;
+pub(crate) use normalized_sdd::{assess_normalized_sdd, component_cycle_violations};
 pub(crate) use pattern::{is_valid_pattern, matches_pattern};

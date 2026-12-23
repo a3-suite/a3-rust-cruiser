@@ -5,9 +5,9 @@ use std::{
 
 use crate::boundary_evaluation::{
     AnalysisContext, AnalysisIssue, AnalysisObservationOutcome, BoundaryPolicy,
-    BoundaryPolicyAssessment, LoadedBoundaryPolicy, ObservedDependencyGraph, PolicyImpactOutcome,
-    RuleKind, ValidationResult, assess_normalized_sdd, assess_policy_impact, decide, evaluate,
-    is_valid_pattern,
+    BoundaryPolicyAssessment, BoundaryViolation, LoadedBoundaryPolicy, ObservedDependencyGraph,
+    PolicyImpactOutcome, RuleKind, ValidationResult, assess_normalized_sdd, assess_policy_impact,
+    component_cycle_violations, decide, evaluate, is_valid_pattern,
 };
 
 use super::{CruiserError, Result};
@@ -102,7 +102,15 @@ where
     }
     assess_policy_impact(&mut analysis_issues, &policy);
     validate_analysis_issues(&analysis_issues)?;
-    let (violations, policy_evaluation) = evaluate(&graph, &policy);
+    let (mut violations, mut policy_evaluation) = evaluate(&graph, &policy);
+    if let BoundaryPolicyAssessment::ResolvedImplementationAttribution(model) = &assessment {
+        let cycles = component_cycle_violations(&graph, model);
+        if !cycles.is_empty() {
+            policy_evaluation.cycle_outcome = "circular".to_owned();
+            violations.extend(cycles);
+            violations.sort_by(BoundaryViolation::canonical_cmp);
+        }
+    }
     let possible_issue_count = analysis_issues
         .iter()
         .filter(|issue| issue.policy_impact.outcome == PolicyImpactOutcome::Possible)
