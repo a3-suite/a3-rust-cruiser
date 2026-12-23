@@ -1,5 +1,5 @@
 // contract_id: contract.logical-module-boundary.boundary-policy-input
-// integration_id: logical-module-boundary-policy-input
+// flow_id: logical-module-boundary-policy-input
 
 use super::*;
 
@@ -85,6 +85,27 @@ fn should_public_resolved_attribution_accept_multiple_scopes_and_artifacts() {
     assert_eq!(report["decision"], "conformant");
     assert_eq!(artifacts.len(), 5);
     assert_provenance_artifacts(&report);
+    let identities: Vec<(&str, &str)> = artifacts
+        .iter()
+        .map(|artifact| {
+            (
+                artifact["dsl_name"].as_str().expect("DSL name"),
+                artifact["artifact_identity"]["axes"]["scope_path"]
+                    .as_str()
+                    .unwrap_or(""),
+            )
+        })
+        .collect();
+    assert_eq!(
+        identities,
+        [
+            ("logical-structure", "scope-a"),
+            ("logical-structure", "scope-b"),
+            ("physical-structure", ""),
+            ("projection", "scope-a"),
+            ("projection", "scope-b"),
+        ]
+    );
     assert_eq!(
         report["normalized_sdd_coverage"]["covered_modules"],
         serde_json::json!(["crate", "crate::provider"])
@@ -478,6 +499,26 @@ fn should_invalid_boundary_policy_rules_are_rejected() {
             "rules:\n  - id: invalid-pattern\n    kind: forbidden\n    severity: error\n    from: ['crate::?']\n    to: [crate::domain]\n",
             "invalid logical module pattern",
         ),
+        (
+            "empty-policy-pattern-segment",
+            "rules:\n  - id: empty-segment\n    kind: forbidden\n    severity: error\n    from: ['crate::']\n    to: [crate::domain]\n",
+            "invalid logical module pattern",
+        ),
+        (
+            "unknown-policy-severity",
+            "rules:\n  - id: unknown-severity\n    kind: forbidden\n    severity: fatal\n    from: [crate]\n    to: [crate::domain]\n",
+            "fatal",
+        ),
+        (
+            "unknown-policy-dependency-kind",
+            "rules:\n  - id: unknown-kind\n    kind: forbidden\n    severity: error\n    from: [crate]\n    to: [crate::domain]\n    dependency_kinds: [call]\n",
+            "call",
+        ),
+        (
+            "unknown-policy-rule-field",
+            "rules:\n  - id: unknown-field\n    kind: forbidden\n    severity: error\n    from: [crate]\n    to: [crate::domain]\n    surprise: true\n",
+            "surprise",
+        ),
     ];
 
     // Act
@@ -510,4 +551,108 @@ fn assert_provenance_artifacts(report: &Value) {
         assert!(artifact["dsl_name"].is_string());
         assert!(artifact["artifact_identity"]["axes"].is_object());
     }
+}
+
+#[test]
+fn should_resolved_component_dependencies_decide_edges_inside_one_scope() {
+    // Arrange
+    let fixture = TempFixture::new("resolved-component-edges");
+    fixture.write(
+        "src/main.rs",
+        "mod provider;\nuse crate::provider::Provider;\nfn main() { let _ = Provider; }\n",
+    );
+    fixture.write("src/provider.rs", "pub struct Provider;\n");
+    let attribute = |component: &str, dependencies: &str| {
+        resolved_implementation_attribution(&fixture).replacen(
+            "component_dependencies: []",
+            &format!("  - observed_file_path: src/provider.rs\n    canonical_scope: fixture\n    component_id: {component}\n    element_id: provider\ncomponent_dependencies: {dependencies}"),
+            1,
+        )
+    };
+    let path = "resolved-implementation-attribution.sdd.yml";
+
+    // Act
+    fixture.write(path, &attribute("application", "[]"));
+    let same_component = run_resolved_attribution_check(&fixture, &[]);
+    fixture.write(path, &attribute("provider", "[]"));
+    let undeclared = run_resolved_attribution_check(&fixture, &[]);
+    fixture.write(
+        path,
+        &attribute("provider", "\n  - canonical_scope: fixture\n    from_component_id: application\n    to_component_id: provider"),
+    );
+    let declared = run_resolved_attribution_check(&fixture, &[]);
+
+    // Assert
+    assert_completed_output(&same_component, 0, "conformant");
+    assert_completed_output(&undeclared, 1, "non-conformant");
+    assert_completed_output(&declared, 0, "conformant");
+}
+
+#[test]
+fn should_conflicting_owners_inside_one_module_are_unresolved() {
+    // Arrange
+    let fixture = TempFixture::new("resolved-owner-conflict");
+    fixture.write(
+        "src/main.rs",
+        "#[cfg(feature = \"file\")]\nmod platform;\n#[cfg(not(feature = \"file\"))]\nmod platform {}\nfn main() {}\n",
+    );
+    fixture.write("src/platform.rs", "pub fn run() {}\n");
+    let attribution = resolved_implementation_attribution(&fixture).replacen(
+        "component_dependencies: []",
+        "  - observed_file_path: src/platform.rs\n    canonical_scope: fixture\n    component_id: other\n    element_id: platform\ncomponent_dependencies: []",
+        1,
+    );
+    fixture.write("resolved-implementation-attribution.sdd.yml", &attribution);
+
+    let aligned = attribution.replacen(
+        "component_id: other\n    element_id: platform",
+        "component_id: application\n    element_id: main",
+        1,
+    );
+
+    // Act
+    let report = completed_json(
+        &run_resolved_attribution_check(&fixture, &["--analysis-profile", "source-union"]),
+        2,
+    );
+    let unresolved: Vec<&str> = report["normalized_sdd_coverage"]["unresolved_modules"]
+        .as_array()
+        .expect("unresolved modules")
+        .iter()
+        .map(|module| module["module_id"].as_str().expect("module ID"))
+        .collect();
+
+    // Assert
+    assert_eq!(unresolved, ["crate::platform"]);
+    assert_eq!(report["violations"], serde_json::json!([]));
+    let conflict = &report["normalized_sdd_coverage"]["unresolved_modules"][0];
+    assert_eq!(
+        conflict["observed_file_paths"],
+        serde_json::json!(["src/main.rs", "src/platform.rs"])
+    );
+    assert!(
+        conflict["reason"]
+            .as_str()
+            .is_some_and(|reason| !reason.is_empty())
+    );
+
+    // Arrange
+    fixture.write("resolved-implementation-attribution.sdd.yml", &aligned);
+
+    // Act
+    let aligned_report = completed_json(
+        &run_resolved_attribution_check(&fixture, &["--analysis-profile", "source-union"]),
+        0,
+    );
+
+    // Assert
+    assert_eq!(
+        aligned_report["normalized_sdd_coverage"]["unresolved_modules"],
+        serde_json::json!([])
+    );
+    assert!(
+        aligned_report["normalized_sdd_coverage"]["covered_modules"]
+            .as_array()
+            .is_some_and(|modules| modules.contains(&"crate::platform".into()))
+    );
 }

@@ -1,5 +1,5 @@
 // contract_id: contract.logical-module-boundary.dependency-graph
-// integration_id: logical-module-boundary-dependency-graph
+// flow_id: logical-module-boundary-dependency-graph
 
 use super::*;
 
@@ -422,8 +422,32 @@ fn should_glob_import_keeps_unresolved_names_indeterminate_in_source_union() {
         source_union["analysis_context"]["analysis_profile"],
         "source-union"
     );
+    assert_eq!(
+        source_union["analysis_context"]["package"],
+        fixture.package()
+    );
+    assert_eq!(
+        source_union["analysis_context"]["compilation_target"],
+        fixture.target()
+    );
+    assert_eq!(
+        source_union["analysis_context"]["target_triple"],
+        "x86_64-unknown-linux-gnu"
+    );
+    assert_eq!(
+        source_union["analysis_context"]["features"],
+        serde_json::json!([])
+    );
+    assert_eq!(
+        source_union["analysis_context"]["cfg"],
+        serde_json::json!([])
+    );
     for report in [&compilation, &source_union] {
-        assert_issue(report, "analysis.unsupported-name-resolution");
+        assert_issue_impact(
+            report,
+            "analysis.unsupported-name-resolution",
+            &["glob-resolution-sensitive"],
+        );
         let issue = report["analysis_issues"]
             .as_array()
             .expect("issues array")
@@ -464,7 +488,11 @@ fn should_glob_reexport_does_not_resolve_private_items() {
     let report = completed_json(&run_check(&fixture, "json"), 2);
 
     // Assert
-    assert_issue(&report, "analysis.unsupported-name-resolution");
+    assert_issue_impact(
+        &report,
+        "analysis.unsupported-name-resolution",
+        &["glob-private-resolution"],
+    );
 }
 
 #[test]
@@ -1560,4 +1588,215 @@ fn should_same_module_type_beside_glob_type_keeps_local_resolution() {
         "path-reference",
         "internal-module"
     ));
+}
+
+#[test]
+fn should_include_and_exclude_select_modules_and_edges() {
+    // Arrange
+    let fixture = TempFixture::new("include-exclude-selection");
+    fixture.write_manifest("[dependencies]\nserde_json = \"1\"\n");
+    fixture.write(
+        "src/main.rs",
+        "mod app;\nmod dropped;\nmod kept;\nfn main() {}\n",
+    );
+    fixture.write(
+        "src/app.rs",
+        "use crate::dropped::D;\nuse crate::kept::K;\nuse serde_json::Value;\n",
+    );
+    fixture.write("src/dropped.rs", "pub struct D;\n");
+    fixture.write("src/kept.rs", "pub struct K;\n");
+    let args = [
+        "--include",
+        "crate::app",
+        "--include",
+        "crate::dropped",
+        "--exclude",
+        "crate::dropped",
+    ];
+
+    // Act
+    let report = completed_json(&run_check_with(&fixture, "bin", "json", &args), 0);
+
+    // Assert
+    assert_eq!(report["modules"], serde_json::json!([{"id": "crate::app"}]));
+    assert_eq!(
+        report["excluded_scopes"],
+        serde_json::json!(["crate::dropped"])
+    );
+    assert_eq!(report["dependencies"].as_array().map(Vec::len), Some(1));
+    assert!(dependency_exists(
+        &report,
+        "crate::app",
+        "serde_json",
+        "import",
+        "external-crate"
+    ));
+}
+
+#[test]
+fn should_cfg_option_activates_the_guarded_dependency() {
+    // Arrange
+    let fixture = TempFixture::new("cfg-option");
+    fixture.write("src/main.rs", "mod app;\nmod target;\nfn main() {}\n");
+    fixture.write("src/app.rs", "#[cfg(custom_flag)]\nuse crate::target::T;\n");
+    fixture.write("src/target.rs", "pub struct T;\n");
+
+    // Act
+    let inactive = completed_json(&run_check(&fixture, "json"), 0);
+    let active = completed_json(
+        &run_check_with(&fixture, "bin", "json", &["--cfg", "custom_flag"]),
+        0,
+    );
+
+    // Assert
+    assert_eq!(inactive["dependencies"], serde_json::json!([]));
+    assert_eq!(
+        active["analysis_context"]["cfg"],
+        serde_json::json!(["custom_flag"])
+    );
+    assert!(dependency_exists(
+        &active,
+        "crate::app",
+        "crate::target",
+        "import",
+        "internal-module"
+    ));
+}
+
+#[test]
+fn should_module_declaration_is_not_a_dependency_edge() {
+    // Arrange
+    let fixture = TempFixture::new("declaration-only");
+    fixture.write("src/main.rs", "mod child;\nfn main() {}\n");
+    fixture.write("src/child.rs", "pub fn run() {}\n");
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert_eq!(report["dependencies"], serde_json::json!([]));
+    assert_eq!(report["module_declarations"][0]["parent"], "crate");
+    assert_eq!(report["module_declarations"][0]["child"], "crate::child");
+}
+
+#[test]
+fn should_use_alias_wins_over_an_external_glob_for_a_path_root() {
+    // Arrange
+    let fixture = TempFixture::new("alias-beside-external-glob");
+    fixture.write_manifest("[dependencies]\nserde_json = \"1\"\n");
+    fixture.write("src/main.rs", "mod app;\nmod internal;\nfn main() {}\n");
+    fixture.write(
+        "src/app.rs",
+        "use crate::internal as shared;\nuse serde_json::*;\npub fn run() { shared::run(); }\n",
+    );
+    fixture.write("src/internal.rs", "pub fn run() {}\n");
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    let path_targets: Vec<&str> = report["dependencies"]
+        .as_array()
+        .expect("dependencies array")
+        .iter()
+        .filter(|edge| edge["kind"] == "path-reference")
+        .map(|edge| edge["target"].as_str().expect("target"))
+        .collect();
+
+    // Assert
+    assert_eq!(path_targets, ["crate::internal"]);
+
+    // Arrange
+    fixture.write(
+        "src/app.rs",
+        "use serde_json::*;\npub fn run() { shared::run(); }\n",
+    );
+
+    // Act
+    let glob_only = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert!(dependency_exists(
+        &glob_only,
+        "crate::app",
+        "serde_json",
+        "path-reference",
+        "external-crate"
+    ));
+}
+
+#[test]
+fn should_unselected_cargo_dependencies_are_not_external_edges() {
+    // Arrange
+    let fixture = TempFixture::new("unselected-dependencies");
+    fixture.write_manifest(
+        "[dependencies]\noptional-dep = { version = \"1\", optional = true }\n[target.aarch64-apple-darwin.dependencies]\nother-target = \"1\"\n",
+    );
+    fixture.write(
+        "src/main.rs",
+        "use optional_dep;\nuse other_target;\nfn main() {}\n",
+    );
+
+    // Act
+    let unselected = json_report(&run_check(&fixture, "json"), 0);
+    let selected = completed_json(
+        &run_custom(
+            &fixture,
+            fixture.package(),
+            &fixture.target(),
+            "aarch64-apple-darwin",
+            &["--feature", "optional-dep", "--format", "json"],
+        ),
+        0,
+    );
+
+    // Assert
+    assert_eq!(unselected["dependencies"], serde_json::json!([]));
+    for target in ["optional_dep", "other_target"] {
+        assert!(dependency_exists(
+            &selected,
+            "crate",
+            target,
+            "import",
+            "external-crate"
+        ));
+    }
+}
+
+#[test]
+// flow_id: dependency-edge-position-and-kind-order
+fn should_dependency_edges_report_positions_and_kinds_in_canonical_order() {
+    // Arrange
+    let fixture = dependency_fixture("edge-position-order", "infrastructure");
+    fixture.write(
+        "src/application.rs",
+        "pub use crate::infrastructure::run;\npub fn call() {\n    let _ = \"é漢😀\"; crate::infrastructure::run();\n}\n",
+    );
+    fixture.write("src/infrastructure.rs", "pub fn run() {}\n");
+    fixture.write("policy.yaml", "rules: []\n");
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    let edges = report["dependencies"]
+        .as_array()
+        .expect("dependencies array")
+        .iter()
+        .filter(|edge| edge["source"] == "crate::application")
+        .map(|edge| {
+            (
+                edge["kind"].as_str(),
+                edge["evidence"]["line"].as_u64(),
+                edge["evidence"]["column"].as_u64(),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        edges,
+        [
+            (Some("path-reference"), Some(3), Some(20)),
+            // Evidence of a `use` edge is the start of the whole declaration.
+            (Some("re-export"), Some(1), Some(1)),
+        ]
+    );
 }

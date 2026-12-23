@@ -27,10 +27,6 @@ impl Observer {
         }
         let source = fs::read_to_string(path)
             .map_err(|error| CruiserError::io(path.display().to_string(), error))?;
-        self.source_lines.insert(
-            path.to_path_buf(),
-            source.lines().map(str::to_owned).collect(),
-        );
         let ast = match syn::parse_file(&source) {
             Ok(ast) => ast,
             Err(error) => {

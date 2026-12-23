@@ -7,22 +7,11 @@ use crate::boundary_validation::SourceEvidence;
 
 impl Observer {
     pub(super) fn evidence(&self, path: &Path, start: LineColumn) -> SourceEvidence {
-        let relative = self.relative_path(path);
-        let column = self
-            .source_lines
-            .get(path)
-            .and_then(|lines| lines.get(start.line.saturating_sub(1)))
-            .map(|line| {
-                line.char_indices()
-                    .take_while(|(offset, _)| *offset < start.column)
-                    .count()
-                    + 1
-            })
-            .unwrap_or(start.column + 1);
         SourceEvidence {
-            path: relative,
+            path: self.relative_path(path),
             line: start.line,
-            column,
+            // proc-macro2 counts columns in characters from zero.
+            column: start.column + 1,
         }
     }
 

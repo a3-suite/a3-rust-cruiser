@@ -45,7 +45,6 @@ struct ModuleVariant {
 struct Observer {
     project_root: PathBuf,
     cfg_context: CfgContext,
-    source_lines: BTreeMap<PathBuf, Vec<String>>,
     external_crates: BTreeSet<String>,
     context_dependent_crates: BTreeSet<String>,
     self_crate_aliases: BTreeSet<String>,

@@ -1,5 +1,5 @@
 // contract_id: contract.logical-module-boundary.policy-evaluation
-// integration_id: logical-module-boundary-policy-evaluation
+// flow_id: logical-module-boundary-policy-evaluation
 
 use std::collections::BTreeSet;
 
@@ -26,16 +26,8 @@ fn should_forbidden_rule_overrides_matching_allowed_rule() {
         assert_eq!(violation["target"], "crate::infrastructure");
         assert_eq!(violation["dependency_kind"], "import");
         assert_eq!(violation["evidence"]["path"], "src/application.rs");
-        assert!(
-            violation["evidence"]["line"]
-                .as_u64()
-                .is_some_and(|line| line > 0)
-        );
-        assert!(
-            violation["evidence"]["column"]
-                .as_u64()
-                .is_some_and(|column| column > 0)
-        );
+        assert_eq!(violation["evidence"]["line"], 1);
+        assert_eq!(violation["evidence"]["column"], 1);
     }
     assert_eq!(violations[1]["rule_id"], "forbidden-second");
     assert_eq!(violations[1]["severity"], "warning");
@@ -99,16 +91,8 @@ fn should_unmatched_applicable_allowed_rules_produce_violation() {
     assert_eq!(violation["target"], "crate::infrastructure");
     assert_eq!(violation["dependency_kind"], "import");
     assert_eq!(violation["evidence"]["path"], "src/application.rs");
-    assert!(
-        violation["evidence"]["line"]
-            .as_u64()
-            .is_some_and(|line| line > 0)
-    );
-    assert!(
-        violation["evidence"]["column"]
-            .as_u64()
-            .is_some_and(|column| column > 0)
-    );
+    assert_eq!(violation["evidence"]["line"], 1);
+    assert_eq!(violation["evidence"]["column"], 1);
 }
 
 #[test]
@@ -129,16 +113,8 @@ fn should_circular_rule_is_independent_from_allowed_rules() {
     assert_eq!(violations[0]["target"], "crate::domain");
     assert_eq!(violations[0]["dependency_kind"], "import");
     assert_eq!(violations[0]["evidence"]["path"], "src/application.rs");
-    assert!(
-        violations[0]["evidence"]["line"]
-            .as_u64()
-            .is_some_and(|line| line > 0)
-    );
-    assert!(
-        violations[0]["evidence"]["column"]
-            .as_u64()
-            .is_some_and(|column| column > 0)
-    );
+    assert_eq!(violations[0]["evidence"]["line"], 1);
+    assert_eq!(violations[0]["evidence"]["column"], 1);
     let cycle_path = violations[0]["cycle_path"]
         .as_array()
         .expect("cycle path array");
@@ -397,4 +373,93 @@ fn expected_edges(edges: &[(&str, &str, &str)]) -> BTreeSet<(String, String, Str
             )
         })
         .collect()
+}
+
+#[test]
+fn should_warning_only_violation_is_non_conformant() {
+    // Arrange
+    let fixture = dependency_fixture("warning-only", "infrastructure");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: warned\n    kind: forbidden\n    severity: warning\n    from: [crate::application]\n    to: [crate::infrastructure]\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 1);
+
+    // Assert
+    assert_eq!(report["decision"], "non-conformant");
+    assert_eq!(report["violations"][0]["severity"], "warning");
+}
+
+#[test]
+fn should_allowed_union_miss_reports_applicable_rule_ids() {
+    // Arrange
+    let fixture = dependency_fixture("union-miss", "infrastructure");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: allowed-shared\n    kind: allowed\n    severity: error\n    from: [crate::application]\n    to: [crate::shared]\n  - id: allowed-domain\n    kind: allowed\n    severity: error\n    from: [crate::application]\n    to: [crate::domain]\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 1);
+
+    // Assert
+    let edges = violating_edges(&report);
+    for violation in report["violations"].as_array().expect("violations array") {
+        assert_eq!(violation["kind"], "not-allowed");
+    }
+    assert!(!edges.is_empty());
+    for (rule_id, source, target) in edges {
+        assert!(matches!(
+            rule_id.as_str(),
+            "allowed-shared" | "allowed-domain"
+        ));
+        assert_eq!(source, "crate::application");
+        assert_eq!(target, "crate::infrastructure");
+    }
+}
+
+#[test]
+fn should_violation_evidence_points_at_the_observed_position_inside_a_line() {
+    // Arrange
+    let fixture = dependency_fixture("evidence-position", "infrastructure");
+    fixture.write(
+        "src/application.rs",
+        "pub fn run() {\n    let _ = \"abc\"; crate::infrastructure::run();\n}\n",
+    );
+    fixture.write("src/infrastructure.rs", "pub fn run() {}\n");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: forbidden-infrastructure\n    kind: forbidden\n    severity: error\n    from: [crate::application]\n    to: [crate::infrastructure]\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 1);
+
+    // Assert
+    assert_eq!(report["violations"][0]["evidence"]["line"], 2);
+    assert_eq!(report["violations"][0]["evidence"]["column"], 20);
+}
+
+#[test]
+fn should_violation_column_counts_unicode_scalar_values() {
+    // Arrange
+    let fixture = dependency_fixture("unicode-column", "infrastructure");
+    fixture.write(
+        "src/application.rs",
+        "pub fn run() {\n    let _ = \"é漢😀\"; crate::infrastructure::run();\n}\n",
+    );
+    fixture.write("src/infrastructure.rs", "pub fn run() {}\n");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: forbidden-infrastructure\n    kind: forbidden\n    severity: error\n    from: [crate::application]\n    to: [crate::infrastructure]\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 1);
+
+    // Assert
+    assert_eq!(report["violations"][0]["evidence"]["line"], 2);
+    assert_eq!(report["violations"][0]["evidence"]["column"], 20);
 }

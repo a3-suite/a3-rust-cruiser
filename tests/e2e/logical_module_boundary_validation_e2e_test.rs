@@ -9,7 +9,7 @@ use serde_json::Value;
 
 static FIXTURE_COUNTER: AtomicUsize = AtomicUsize::new(0);
 
-mod logical_module_boundary_validation_integration_test {
+mod logical_module_boundary_validation_e2e_test {
     use super::*;
 
     mod boundary_policy_input;
@@ -344,16 +344,63 @@ fn completed_json(output: &Output, exit_code: i32) -> Value {
         .as_array()
         .expect("dependencies array")
     {
-        for field in ["source", "target", "kind", "target_scope"] {
+        for field in ["source", "target"] {
             assert!(dependency[field].is_string());
         }
+        assert!(matches!(
+            dependency["kind"].as_str(),
+            Some("import" | "re-export" | "path-reference")
+        ));
+        assert!(matches!(
+            dependency["target_scope"].as_str(),
+            Some("internal-module" | "external-crate")
+        ));
         assert!(dependency["evidence"]["path"].is_string());
         assert!(dependency["evidence"]["line"].is_u64());
         assert!(dependency["evidence"]["column"].is_u64());
     }
     assert!(report["violations"].is_array());
-    assert!(report["analysis_issues"].is_array());
+    assert_strictly_ascending(
+        report["modules"]
+            .as_array()
+            .map(|modules| modules.iter().map(|module| &module["id"]).collect()),
+    );
+    assert_strictly_ascending(
+        report["excluded_scopes"]
+            .as_array()
+            .map(|scopes| scopes.iter().collect()),
+    );
+    for issue in report["analysis_issues"].as_array().expect("issues array") {
+        assert_strictly_ascending(
+            issue["observation"]["candidate_targets"]
+                .as_array()
+                .map(|targets| targets.iter().collect()),
+        );
+        assert_strictly_ascending(
+            issue["observation"]["dependency_kinds"]
+                .as_array()
+                .map(|kinds| kinds.iter().collect()),
+        );
+        assert_strictly_ascending(
+            issue["policy_impact"]["rule_ids"]
+                .as_array()
+                .map(|ids| ids.iter().collect()),
+        );
+    }
     report
+}
+
+// The contract orders these keys as strings, ascending and without duplicates.
+fn assert_strictly_ascending(values: Option<Vec<&Value>>) {
+    let values: Vec<&str> = values
+        .expect("ordered array")
+        .into_iter()
+        .map(|value| value.as_str().expect("ordering key"))
+        .collect();
+    assert!(
+        values.windows(2).all(|pair| pair[0] < pair[1]),
+        "not in canonical order: {values:?}"
+    );
 }
 
 fn completed_text(output: &Output, exit_code: i32) -> String {
@@ -397,6 +444,11 @@ fn assert_execution_failure(output: &Output, expected: &str) {
 }
 
 fn assert_issue(report: &Value, code: &str) {
+    assert_issue_impact(report, code, &["possible-crate-cycle"]);
+}
+
+// Empty rule IDs expect an issue that cannot affect the policy.
+fn assert_issue_impact(report: &Value, code: &str, rule_ids: &[&str]) {
     let issues = report["analysis_issues"].as_array().expect("issues array");
     let issue = issues
         .iter()
@@ -422,11 +474,16 @@ fn assert_issue(report: &Value, code: &str) {
     ));
     assert!(issue["observation"]["candidate_targets"].is_array());
     assert!(issue["observation"]["dependency_kinds"].is_array());
-    assert!(matches!(
-        issue["policy_impact"]["outcome"].as_str(),
-        Some("none" | "possible")
-    ));
-    assert!(issue["policy_impact"]["rule_ids"].is_array());
+    let outcome = if rule_ids.is_empty() {
+        "none"
+    } else {
+        "possible"
+    };
+    assert_eq!(issue["policy_impact"]["outcome"], outcome);
+    assert_eq!(
+        issue["policy_impact"]["rule_ids"],
+        serde_json::json!(rule_ids)
+    );
 }
 
 fn array_contains(array: &Value, field: &str, expected: &str) -> bool {

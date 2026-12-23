@@ -1,5 +1,5 @@
 // contract_id: contract.logical-module-boundary.validation-report
-// integration_id: logical-module-boundary-validation-report
+// flow_id: logical-module-boundary-validation-report
 
 use super::*;
 
@@ -57,6 +57,7 @@ fn should_confirmed_violations_are_non_conformant_even_with_possible_issues() {
                     .is_some_and(|rule_ids| !rule_ids.is_empty())
         })
     }));
+    assert_issue(&report, "analysis.unsupported-macro-expansion");
 }
 
 #[test]
@@ -159,7 +160,7 @@ fn should_unresolved_candidate_outside_the_policy_is_conformant() {
 
     // Assert
     assert_eq!(report["decision"], "conformant");
-    assert_issue(&report, "analysis.unresolved-reference");
+    assert_issue_impact(&report, "analysis.unresolved-reference", &[]);
     let issue = &report["analysis_issues"][0];
     assert_eq!(
         issue["observation"]["outcome"],
@@ -187,7 +188,7 @@ fn should_unresolved_candidate_with_allowed_target_union_is_conformant() {
 
     // Assert
     assert_eq!(report["decision"], "conformant");
-    assert_issue(&report, "analysis.unsupported-name-resolution");
+    assert_issue_impact(&report, "analysis.unsupported-name-resolution", &[]);
     let issue = &report["analysis_issues"][0];
     assert_eq!(
         issue["observation"]["outcome"],
@@ -215,7 +216,11 @@ fn should_unresolved_candidate_outside_allowed_target_union_is_indeterminate() {
 
     // Assert
     assert_eq!(report["decision"], "indeterminate");
-    assert_issue(&report, "analysis.unsupported-name-resolution");
+    assert_issue_impact(
+        &report,
+        "analysis.unsupported-name-resolution",
+        &["allowed-domain", "allowed-left"],
+    );
     let issue = &report["analysis_issues"][0];
     assert_eq!(
         issue["observation"]["outcome"],
@@ -250,7 +255,11 @@ fn should_unresolved_candidate_without_targets_is_indeterminate_for_allowed_rule
 
     // Assert
     assert_eq!(report["decision"], "indeterminate");
-    assert_issue(&report, "analysis.unresolved-reference");
+    assert_issue_impact(
+        &report,
+        "analysis.unresolved-reference",
+        &["allowed-domain"],
+    );
     let issue = &report["analysis_issues"][0];
     assert_eq!(
         issue["observation"]["outcome"],
@@ -1762,7 +1771,11 @@ fn should_altered_runtime_item_macro_definition_is_indeterminate() {
 
     // Assert
     for report in reports {
-        assert_issue(&report, "analysis.unsupported-macro-expansion");
+        assert_issue_impact(
+            &report,
+            "analysis.unsupported-macro-expansion",
+            &["forbid-generated-runtime-dependency"],
+        );
         assert_eq!(report["violations"], serde_json::json!([]));
     }
 }
@@ -1825,7 +1838,11 @@ fn should_invalid_runtime_item_macro_arguments_are_indeterminate() {
 
     // Assert
     for report in reports {
-        assert_issue(&report, "analysis.unsupported-macro-expansion");
+        assert_issue_impact(
+            &report,
+            "analysis.unsupported-macro-expansion",
+            &["forbid-generated-runtime-dependency"],
+        );
         assert_eq!(report["violations"], serde_json::json!([]));
     }
 }
@@ -1854,7 +1871,11 @@ fn should_ambiguous_runtime_macro_import_is_indeterminate() {
     let report = completed_json(&run_check(&fixture, "json"), 2);
 
     // Assert
-    assert_issue(&report, "analysis.unsupported-macro-expansion");
+    assert_issue_impact(
+        &report,
+        "analysis.unsupported-macro-expansion",
+        &["forbid-generated-runtime-dependency"],
+    );
     assert_eq!(report["violations"], serde_json::json!([]));
 }
 
@@ -2135,7 +2156,11 @@ fn should_path_module_declaration_is_indeterminate_for_child_policy() {
     let report = completed_json(&run_check(&fixture, "json"), 2);
 
     // Assert
-    assert_issue(&report, "analysis.unsupported-syntax");
+    assert_issue_impact(
+        &report,
+        "analysis.unsupported-syntax",
+        &["forbid-restricted-to-forbidden"],
+    );
     let issue = &report["analysis_issues"][0];
     assert_eq!(issue["code"], "analysis.unsupported-syntax");
     assert_eq!(issue["affected_scope"], "crate::restricted");
@@ -2166,7 +2191,11 @@ fn should_path_module_declaration_is_indeterminate_for_descendant_policy() {
     let report = completed_json(&run_check(&fixture, "json"), 2);
 
     // Assert
-    assert_issue(&report, "analysis.unsupported-syntax");
+    assert_issue_impact(
+        &report,
+        "analysis.unsupported-syntax",
+        &["forbid-inner-to-forbidden"],
+    );
     let issue = &report["analysis_issues"][0];
     assert_eq!(issue["observation"]["source_module"], "crate::restricted");
     assert_eq!(issue["policy_impact"]["outcome"], "possible");
@@ -2192,7 +2221,11 @@ fn should_unparsable_module_is_indeterminate_for_descendant_policy() {
     let report = completed_json(&run_check(&fixture, "json"), 2);
 
     // Assert
-    assert_issue(&report, "analysis.unsupported-syntax");
+    assert_issue_impact(
+        &report,
+        "analysis.unsupported-syntax",
+        &["forbid-inner-to-forbidden"],
+    );
     let issue = &report["analysis_issues"][0];
     assert_eq!(issue["observation"]["source_module"], "crate::broken");
     assert_eq!(issue["policy_impact"]["outcome"], "possible");
@@ -2211,7 +2244,11 @@ fn should_resolved_attribution_macro_expansion_is_indeterminate_for_forbidden_co
     let report = completed_json(&run_resolved_attribution_check(&fixture, &[]), 2);
 
     // Assert
-    assert_issue(&report, "analysis.unsupported-macro-expansion");
+    assert_issue_impact(
+        &report,
+        "analysis.unsupported-macro-expansion",
+        &["sdd-v2-forbidden-0001"],
+    );
     let issue = &report["analysis_issues"][0];
     assert_eq!(issue["code"], "analysis.unsupported-macro-expansion");
     assert_eq!(issue["policy_impact"]["outcome"], "possible");
@@ -2231,7 +2268,7 @@ fn should_resolved_attribution_macro_expansion_has_no_policy_impact_for_allowed_
     let report = completed_json(&run_resolved_attribution_check(&fixture, &[]), 0);
 
     // Assert
-    assert_issue(&report, "analysis.unsupported-macro-expansion");
+    assert_issue_impact(&report, "analysis.unsupported-macro-expansion", &[]);
     let issue = &report["analysis_issues"][0];
     assert_eq!(issue["code"], "analysis.unsupported-macro-expansion");
     assert_eq!(
@@ -2326,7 +2363,11 @@ fn should_source_union_treats_cfg_attr_path_module_as_policy_relevant() {
     );
 
     // Assert
-    assert_issue(&report, "analysis.unsupported-syntax");
+    assert_issue_impact(
+        &report,
+        "analysis.unsupported-syntax",
+        &["forbid-restricted-to-forbidden"],
+    );
 }
 
 #[test]
@@ -2538,6 +2579,7 @@ fn should_unknown_attribute_macro_inside_active_cfg_attr_is_indeterminate() {
 
     // Assert
     assert_eq!(report["decision"], "indeterminate");
+    assert_issue(&report, "analysis.unsupported-macro-expansion");
 }
 
 #[test]
@@ -2604,4 +2646,177 @@ fn should_local_binding_shadowing_does_not_create_a_module_dependency() {
     assert_eq!(report["decision"], "conformant");
     assert_eq!(report["analysis_issues"], serde_json::json!([]));
     assert!(!dependency_target_exists(&report, "crate", "crate::domain"));
+}
+
+#[test]
+fn should_report_keys_in_canonical_order_regardless_of_declaration_order() {
+    // Arrange
+    let fixture = TempFixture::new("canonical-key-order");
+    fixture.write(
+        "src/main.rs",
+        "mod zeta;\nmod alpha;\nmod omega;\nmod beta;\nuse crate::zeta::*;\nuse crate::alpha::*;\n#[derive(serde::Serialize)]\nstruct Model { #[serde(default = \"default_value\")] value: usize }\nfn main() {}\n",
+    );
+    fixture.write("src/zeta.rs", "pub fn default_value() -> usize { 1 }\n");
+    fixture.write("src/alpha.rs", "pub fn default_value() -> usize { 1 }\n");
+    fixture.write("src/omega.rs", "");
+    fixture.write("src/beta.rs", "");
+    fixture.write_manifest("[dependencies]\nserde = \"1\"\n");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: zeta-cycle\n    kind: circular\n    severity: error\n    modules: [crate, 'crate::**']\n  - id: alpha-cycle\n    kind: circular\n    severity: error\n    modules: [crate, 'crate::**']\n",
+    );
+    let args = ["--exclude", "crate::omega", "--exclude", "crate::beta"];
+
+    // Act
+    let report = completed_json(&run_check_with(&fixture, "bin", "json", &args), 2);
+    let text = completed_text(&run_check_with(&fixture, "bin", "text", &args), 2);
+    let issue = report["analysis_issues"]
+        .as_array()
+        .expect("issues array")
+        .iter()
+        .find(|issue| {
+            issue["observation"]["candidate_targets"]
+                .as_array()
+                .is_some_and(|targets| targets.len() > 1)
+        })
+        .expect("issue with several candidates");
+
+    // Assert
+    assert_eq!(
+        report["modules"],
+        serde_json::json!([{"id": "crate"}, {"id": "crate::alpha"}, {"id": "crate::zeta"}])
+    );
+    assert_eq!(
+        report["excluded_scopes"],
+        serde_json::json!(["crate::beta", "crate::omega"])
+    );
+    assert_eq!(
+        issue["policy_impact"]["rule_ids"],
+        serde_json::json!(["alpha-cycle", "zeta-cycle"])
+    );
+    assert!(text.contains("modules:\n  - crate\n  - crate::alpha\n  - crate::zeta\n"));
+    assert!(text.contains("excluded_scopes:\n  - crate::beta\n  - crate::omega\n"));
+    assert!(text.contains("policy_impact: possible [alpha-cycle, zeta-cycle]"));
+    let candidates: Vec<&str> = issue["observation"]["candidate_targets"]
+        .as_array()
+        .expect("candidate targets")
+        .iter()
+        .map(|target| target.as_str().expect("candidate target"))
+        .collect();
+    assert!(text.contains(&format!("candidate_targets: [{}]", candidates.join(", "))));
+}
+
+#[test]
+fn should_text_report_carries_the_same_entries_as_json() {
+    // Arrange
+    let fixture = forbidden_fixture("text-json-parity", true);
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 1);
+    let text = completed_text(&run_check(&fixture, "text"), 1);
+    let entries = |value: &Value| value.as_array().expect("report array").clone();
+    let field = |value: &Value| value.as_str().expect("string field").to_owned();
+    let list = |value: &Value| {
+        entries(value)
+            .iter()
+            .map(field)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let location = |evidence: &Value| {
+        format!(
+            "{}:{}:{}",
+            field(&evidence["path"]),
+            evidence["line"],
+            evidence["column"]
+        )
+    };
+    let mut expected = String::from("modules:\n");
+    for module in entries(&report["modules"]) {
+        expected += &format!("  - {}\n", field(&module["id"]));
+    }
+    expected += "module_declarations:\n";
+    for item in entries(&report["module_declarations"]) {
+        expected += &format!(
+            "  - {} -> {} [{}]\n",
+            field(&item["parent"]),
+            field(&item["child"]),
+            location(&item["evidence"])
+        );
+    }
+    expected += "dependencies:\n";
+    for item in entries(&report["dependencies"]) {
+        expected += &format!(
+            "  - {} -> {} ({}, {}) [{}]\n",
+            field(&item["source"]),
+            field(&item["target"]),
+            field(&item["kind"]),
+            field(&item["target_scope"]),
+            location(&item["evidence"])
+        );
+    }
+    expected += "excluded_scopes:\nviolations:\n";
+    for item in entries(&report["violations"]) {
+        expected += &format!(
+            "  - {} {} {} -> {} ({}, {}) [{}]\n",
+            field(&item["rule_id"]),
+            field(&item["kind"]),
+            field(&item["source"]),
+            field(&item["target"]),
+            field(&item["severity"]),
+            field(&item["dependency_kind"]),
+            location(&item["evidence"])
+        );
+    }
+    expected += "analysis_issues:\n";
+    for item in entries(&report["analysis_issues"]) {
+        let observation = &item["observation"];
+        expected += &format!(
+            "  - {} [{}] {}\n    observation: {}\n",
+            field(&item["code"]),
+            field(&item["affected_scope"]),
+            field(&item["reason"]),
+            field(&observation["outcome"])
+        );
+        if let Some(source) = observation["source_module"].as_str() {
+            expected += &format!("    source_module: {source}\n");
+        }
+        if observation["evidence"].is_object() {
+            expected += &format!("    evidence: {}\n", location(&observation["evidence"]));
+        }
+        expected += &format!(
+            "    candidate_targets: [{}]\n    dependency_kinds: [{}]\n    policy_impact: {} [{}]\n",
+            list(&observation["candidate_targets"]),
+            list(&observation["dependency_kinds"]),
+            field(&item["policy_impact"]["outcome"]),
+            list(&item["policy_impact"]["rule_ids"])
+        );
+    }
+    let start = text.find("modules:\n").expect("modules section");
+    // The contract does not cover the policy evaluation section.
+    let end = text.find("policy_evaluation:").unwrap_or(text.len());
+    let body = &text[start..end];
+
+    // Assert
+    assert_eq!(body, expected);
+}
+
+#[test]
+fn should_rule_for_another_dependency_kind_has_no_policy_impact() {
+    // Arrange
+    let fixture = TempFixture::new("inapplicable-rule-kind");
+    fixture.write("src/main.rs", "fn main() { crate::missing::call(); }\n");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: import-only\n    kind: forbidden\n    severity: error\n    from: [crate]\n    to: ['crate::**']\n    dependency_kinds: [import]\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert_eq!(
+        report["analysis_issues"][0]["policy_impact"],
+        serde_json::json!({"outcome": "none", "rule_ids": []})
+    );
 }

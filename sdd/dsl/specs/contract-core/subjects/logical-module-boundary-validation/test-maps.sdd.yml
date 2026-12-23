@@ -3,8 +3,8 @@ name: contract-test-maps
 test_maps:
   - contract_id: contract.logical-module-boundary.dependency-graph
     tests:
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_typed_dependencies_and_declarations_are_reported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_typed_dependencies_and_declarations_are_reported
         partition: compilation-profile-request
         guarantees:
           - analysis-context-present
@@ -15,50 +15,55 @@ test_maps:
           - dependency-kind-supported
           - dependency-target-scope-supported
           - excluded-scopes-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_aliases_and_multiple_super_segments_are_resolved
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_dependency_edges_report_positions_and_kinds_in_canonical_order
+        partition: compilation-profile-request
+        guarantees:
+          - dependency-edges-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_aliases_and_multiple_super_segments_are_resolved
         partition: compilation-profile-request
         guarantees:
           - dependency-edges-present
           - dependency-target-scope-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_glob_type_rooting_a_path_beside_same_module_value_is_observed
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_glob_type_rooting_a_path_beside_same_module_value_is_observed
         partition: compilation-profile-request
         guarantees:
           - dependency-edges-present
           - dependency-target-scope-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_glob_type_rooting_a_path_beside_value_alias_is_observed
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_glob_type_rooting_a_path_beside_value_alias_is_observed
         partition: compilation-profile-request
         guarantees:
           - dependency-edges-present
           - dependency-target-scope-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_same_module_type_beside_glob_type_keeps_local_resolution
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_same_module_type_beside_glob_type_keeps_local_resolution
         partition: compilation-profile-request
         guarantees:
           - dependency-edges-present
           - dependency-target-scope-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_supported_compilation_targets_select_their_entry_files
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_supported_compilation_targets_select_their_entry_files
         partition: compilation-profile-request
         guarantees:
           - analysis-context-present
           - analysis-profile-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_conventional_compilation_target_paths_are_supported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_conventional_compilation_target_paths_are_supported
         partition: compilation-profile-request
         guarantees:
           - analysis-context-present
           - analysis-profile-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_required_feature_activates_the_selected_target
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_required_feature_activates_the_selected_target
         partition: compilation-profile-request
         guarantees:
           - analysis-context-present
           - analysis-profile-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_inline_nested_and_declared_external_dependencies_are_observed
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_inline_nested_and_declared_external_dependencies_are_observed
         partition: compilation-profile-request
         guarantees:
           - logical-modules-present
@@ -66,52 +71,52 @@ test_maps:
           - dependency-edges-present
           - dependency-kind-supported
           - dependency-target-scope-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_leading_colon_selects_the_external_crate_namespace
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_leading_colon_selects_the_external_crate_namespace
         partition: compilation-profile-request
         guarantees:
           - dependency-edges-present
           - dependency-kind-supported
           - dependency-target-scope-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_declared_item_kinds_support_complete_path_resolution
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_declared_item_kinds_support_complete_path_resolution
         partition: compilation-profile-request
         guarantees:
           - dependency-edges-present
           - dependency-kind-supported
           - dependency-target-scope-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_dev_dependency_is_available_to_test_target
-        partition: compilation-profile-request
-        guarantees:
-          - analysis-context-present
-          - dependency-edges-present
-          - dependency-kind-supported
-          - dependency-target-scope-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_exact_target_dependency_is_active_for_the_selected_triple
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_dev_dependency_is_available_to_test_target
         partition: compilation-profile-request
         guarantees:
           - analysis-context-present
           - dependency-edges-present
           - dependency-kind-supported
           - dependency-target-scope-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_handle_public_reexport_cycle_deterministically
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_exact_target_dependency_is_active_for_the_selected_triple
+        partition: compilation-profile-request
+        guarantees:
+          - analysis-context-present
+          - dependency-edges-present
+          - dependency-kind-supported
+          - dependency-target-scope-supported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_handle_public_reexport_cycle_deterministically
         partition: compilation-profile-request
         guarantees:
           - dependency-edges-present
           - dependency-kind-supported
           - dependency-target-scope-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_default_features_expand_optional_dependencies_for_test_targets
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_default_features_expand_optional_dependencies_for_test_targets
         partition: compilation-profile-request
         guarantees:
           - dependency-edges-present
           - dependency-kind-supported
           - dependency-target-scope-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_source_union_observes_source_authored_dependencies_without_expansion_issues
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_source_union_observes_source_authored_dependencies_without_expansion_issues
         partition: source-union-request-present
         guarantees:
           - analysis-context-present
@@ -123,8 +128,8 @@ test_maps:
           - dependency-kind-supported
           - dependency-target-scope-supported
           - excluded-scopes-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_source_union_unions_cfg_gated_alias_candidates
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_source_union_unions_cfg_gated_alias_candidates
         partition: source-union-request-present
         guarantees:
           - analysis-context-present
@@ -134,8 +139,8 @@ test_maps:
           - dependency-kind-supported
           - dependency-target-scope-supported
           - source-union-cfg-branches-observed
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_source_union_includes_conditional_external_dependencies
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_source_union_includes_conditional_external_dependencies
         partition: source-union-request-present
         guarantees:
           - analysis-context-present
@@ -145,25 +150,16 @@ test_maps:
           - dependency-kind-supported
           - dependency-target-scope-supported
           - source-union-cfg-branches-observed
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_source_union_preserves_conditional_dependency_kind_boundaries
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_source_union_preserves_conditional_dependency_kind_boundaries
         partition: source-union-request-present
         guarantees:
           - analysis-context-present
           - analysis-profile-supported
           - source-union-profile-selected
           - dependency-edges-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_source_union_does_not_expand_exact_runtime_item_macro
-        partition: source-union-request-present
-        guarantees:
-          - analysis-context-present
-          - analysis-profile-supported
-          - source-union-profile-selected
-          - dependency-edges-present
-          - source-union-expansion-only-dependency-excluded
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_source_union_does_not_observe_serde_function_path_dependency
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_source_union_does_not_expand_exact_runtime_item_macro
         partition: source-union-request-present
         guarantees:
           - analysis-context-present
@@ -171,8 +167,17 @@ test_maps:
           - source-union-profile-selected
           - dependency-edges-present
           - source-union-expansion-only-dependency-excluded
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_glob_import_and_reexport_chain_resolve_in_both_profiles
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_source_union_does_not_observe_serde_function_path_dependency
+        partition: source-union-request-present
+        guarantees:
+          - analysis-context-present
+          - analysis-profile-supported
+          - source-union-profile-selected
+          - dependency-edges-present
+          - source-union-expansion-only-dependency-excluded
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_glob_import_and_reexport_chain_resolve_in_both_profiles
         partition: source-union-request-present
         guarantees:
           - analysis-context-present
@@ -181,8 +186,8 @@ test_maps:
           - dependency-edges-present
           - dependency-kind-supported
           - dependency-target-scope-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_crate_visible_glob_reexport_resolves_in_both_profiles
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_crate_visible_glob_reexport_resolves_in_both_profiles
         partition: source-union-request-present
         guarantees:
           - analysis-context-present
@@ -191,8 +196,8 @@ test_maps:
           - dependency-edges-present
           - dependency-kind-supported
           - dependency-target-scope-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_crate_visible_super_glob_reexport_resolves_in_both_profiles
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_crate_visible_super_glob_reexport_resolves_in_both_profiles
         partition: source-union-request-present
         guarantees:
           - analysis-context-present
@@ -201,30 +206,21 @@ test_maps:
           - dependency-edges-present
           - dependency-kind-supported
           - dependency-target-scope-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_glob_import_keeps_unresolved_names_indeterminate_in_source_union
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_glob_import_keeps_unresolved_names_indeterminate_in_source_union
         partition: source-union-request-present
         guarantees:
           - analysis-context-present
           - analysis-profile-supported
           - source-union-profile-selected
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_glob_reexport_does_not_resolve_private_items
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_glob_reexport_does_not_resolve_private_items
         partition: compilation-profile-request
         guarantees:
           - analysis-context-present
           - analysis-profile-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_exact_policy_runtime_item_macro_observes_generated_dependencies
-        partition: compilation-profile-request
-        guarantees:
-          - analysis-context-present
-          - analysis-profile-supported
-          - dependency-edges-present
-          - dependency-kind-supported
-          - dependency-target-scope-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_multi_arm_runtime_item_macro_observes_generated_dependencies
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_exact_policy_runtime_item_macro_observes_generated_dependencies
         partition: compilation-profile-request
         guarantees:
           - analysis-context-present
@@ -232,15 +228,8 @@ test_maps:
           - dependency-edges-present
           - dependency-kind-supported
           - dependency-target-scope-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_expansion_follow_rustc_rule_and_reexport_selection
-        partition: compilation-profile-request
-        guarantees:
-          - analysis-context-present
-          - analysis-profile-supported
-          - dependency-edges-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_module_local_pattern_item_macro_observes_generated_dependencies
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_multi_arm_runtime_item_macro_observes_generated_dependencies
         partition: compilation-profile-request
         guarantees:
           - analysis-context-present
@@ -248,8 +237,15 @@ test_maps:
           - dependency-edges-present
           - dependency-kind-supported
           - dependency-target-scope-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_thread_local_declarations_observe_type_and_initializer_dependencies
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_expansion_follow_rustc_rule_and_reexport_selection
+        partition: compilation-profile-request
+        guarantees:
+          - analysis-context-present
+          - analysis-profile-supported
+          - dependency-edges-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_module_local_pattern_item_macro_observes_generated_dependencies
         partition: compilation-profile-request
         guarantees:
           - analysis-context-present
@@ -257,15 +253,8 @@ test_maps:
           - dependency-edges-present
           - dependency-kind-supported
           - dependency-target-scope-supported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_qualified_std_thread_local_observes_declaration_dependencies
-        partition: compilation-profile-request
-        guarantees:
-          - analysis-context-present
-          - analysis-profile-supported
-          - dependency-edges-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/dependency_graph.rs
-        symbol: logical_module_boundary_validation_integration_test::dependency_graph::should_serde_function_path_observes_explicit_internal_dependency
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_thread_local_declarations_observe_type_and_initializer_dependencies
         partition: compilation-profile-request
         guarantees:
           - analysis-context-present
@@ -273,107 +262,163 @@ test_maps:
           - dependency-edges-present
           - dependency-kind-supported
           - dependency-target-scope-supported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_qualified_std_thread_local_observes_declaration_dependencies
+        partition: compilation-profile-request
+        guarantees:
+          - analysis-context-present
+          - analysis-profile-supported
+          - dependency-edges-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_serde_function_path_observes_explicit_internal_dependency
+        partition: compilation-profile-request
+        guarantees:
+          - analysis-context-present
+          - analysis-profile-supported
+          - dependency-edges-present
+          - dependency-kind-supported
+          - dependency-target-scope-supported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_include_and_exclude_select_modules_and_edges
+        partition: compilation-profile-request
+        guarantees:
+          - logical-modules-present
+          - excluded-scopes-present
+          - dependency-edges-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_cfg_option_activates_the_guarded_dependency
+        partition: compilation-profile-request
+        guarantees:
+          - analysis-context-present
+          - dependency-edges-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_module_declaration_is_not_a_dependency_edge
+        partition: compilation-profile-request
+        guarantees:
+          - module-declarations-separated
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_use_alias_wins_over_an_external_glob_for_a_path_root
+        partition: compilation-profile-request
+        guarantees:
+          - dependency-edges-present
+          - dependency-target-scope-supported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_unselected_cargo_dependencies_are_not_external_edges
+        partition: compilation-profile-request
+        guarantees:
+          - dependency-edges-present
   - contract_id: contract.logical-module-boundary.boundary-policy-input
     tests:
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/boundary_policy_input.rs
-        symbol: logical_module_boundary_validation_integration_test::boundary_policy_input::should_documented_boundary_policy_shape_is_accepted
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_documented_boundary_policy_shape_is_accepted
         partition: valid-boundary-policy-input
         guarantees:
           - valid-policy-source-accepted
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/boundary_policy_input.rs
-        symbol: logical_module_boundary_validation_integration_test::boundary_policy_input::should_omitted_boundary_policy_collections_default_to_empty
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_omitted_boundary_policy_collections_default_to_empty
         partition: valid-boundary-policy-input
         guarantees:
           - valid-policy-source-accepted
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/boundary_policy_input.rs
-        symbol: logical_module_boundary_validation_integration_test::boundary_policy_input::should_unknown_boundary_policy_field_is_rejected
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_unknown_boundary_policy_field_is_rejected
         partition: invalid-boundary-policy-input
         guarantees:
           - invalid-policy-source-exits-with-three
           - invalid-boundary-policy-input-writes-stderr-diagnostic
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/boundary_policy_input.rs
-        symbol: logical_module_boundary_validation_integration_test::boundary_policy_input::should_unsupported_boundary_policy_enum_is_rejected
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_unsupported_boundary_policy_enum_is_rejected
         partition: invalid-boundary-policy-input
         guarantees:
           - invalid-policy-source-exits-with-three
           - invalid-boundary-policy-input-writes-stderr-diagnostic
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/boundary_policy_input.rs
-        symbol: logical_module_boundary_validation_integration_test::boundary_policy_input::should_invalid_boundary_policy_rules_are_rejected
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_invalid_boundary_policy_rules_are_rejected
         partition: invalid-boundary-policy-input
         guarantees:
           - invalid-policy-source-exits-with-three
           - invalid-boundary-policy-input-writes-stderr-diagnostic
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/boundary_policy_input.rs
-        symbol: logical_module_boundary_validation_integration_test::boundary_policy_input::should_public_resolved_implementation_attribution_is_accepted
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_public_resolved_implementation_attribution_is_accepted
         partition: valid-resolved-implementation-attribution-input
         guarantees:
           - valid-policy-source-accepted
           - resolved-attribution-coverage-is-reported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/boundary_policy_input.rs
-        symbol: logical_module_boundary_validation_integration_test::boundary_policy_input::should_public_resolved_attribution_accept_multiple_scopes_and_artifacts
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_public_resolved_attribution_accept_multiple_scopes_and_artifacts
         partition: valid-resolved-implementation-attribution-input
         guarantees:
           - valid-policy-source-accepted
           - resolved-attribution-coverage-is-reported
           - forbidden-resolved-attribution-edge-is-non-conformant
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/boundary_policy_input.rs
-        symbol: logical_module_boundary_validation_integration_test::boundary_policy_input::should_invalid_resolved_attribution_is_rejected_before_analysis
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_invalid_resolved_attribution_is_rejected_before_analysis
         partition: invalid-resolved-implementation-attribution-input
         guarantees:
           - invalid-policy-source-exits-with-three
           - invalid-resolved-implementation-attribution-input-reports-its-diagnostic-before-observation
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/boundary_policy_input.rs
-        symbol: logical_module_boundary_validation_integration_test::boundary_policy_input::should_malformed_resolved_attribution_report_its_path
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_malformed_resolved_attribution_report_its_path
         partition: invalid-resolved-implementation-attribution-input
         guarantees:
           - invalid-policy-source-exits-with-three
           - invalid-resolved-implementation-attribution-input-reports-its-diagnostic-before-observation
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/boundary_policy_input.rs
-        symbol: logical_module_boundary_validation_integration_test::boundary_policy_input::should_resolved_attribution_is_exclusive_with_other_policy_sources
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_resolved_attribution_is_exclusive_with_other_policy_sources
         partition: conflicting-policy-source-options
         guarantees:
           - invalid-policy-source-exits-with-three
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/boundary_policy_input.rs
-        symbol: logical_module_boundary_validation_integration_test::boundary_policy_input::should_public_resolved_attribution_is_indeterminate_when_unresolved
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_public_resolved_attribution_is_indeterminate_when_unresolved
         partition: valid-resolved-implementation-attribution-input
         guarantees:
           - unresolved-implementation-attribution-is-indeterminate
           - resolved-attribution-coverage-is-reported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/boundary_policy_input.rs
-        symbol: logical_module_boundary_validation_integration_test::boundary_policy_input::should_public_resolved_attribution_path_module_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_public_resolved_attribution_path_module_is_indeterminate
         partition: valid-resolved-implementation-attribution-input
         guarantees:
           - unresolved-implementation-attribution-is-indeterminate
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/boundary_policy_input.rs
-        symbol: logical_module_boundary_validation_integration_test::boundary_policy_input::should_public_resolved_attribution_forbidden_scope_edge_is_non_conformant
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_public_resolved_attribution_forbidden_scope_edge_is_non_conformant
         partition: valid-resolved-implementation-attribution-input
         guarantees:
           - forbidden-resolved-attribution-edge-is-non-conformant
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_resolved_component_dependencies_decide_edges_inside_one_scope
+        partition: valid-resolved-implementation-attribution-input
+        guarantees:
+          - forbidden-resolved-attribution-edge-is-non-conformant
+          - valid-policy-source-accepted
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_conflicting_owners_inside_one_module_are_unresolved
+        partition: valid-resolved-implementation-attribution-input
+        guarantees:
+          - resolved-attribution-coverage-is-reported
   - contract_id: contract.logical-module-boundary.policy-evaluation
     tests:
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/policy_evaluation.rs
-        symbol: logical_module_boundary_validation_integration_test::policy_evaluation::should_circular_violation_report_a_dependency_of_a_specified_kind
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_e2e_test::policy_evaluation::should_circular_violation_report_a_dependency_of_a_specified_kind
         guarantees:
           - rule-dependency-kinds-restrict-application
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/policy_evaluation.rs
-        symbol: logical_module_boundary_validation_integration_test::policy_evaluation::should_module_patterns_match_segments_in_from_and_to
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_e2e_test::policy_evaluation::should_module_patterns_match_segments_in_from_and_to
         guarantees:
           - pattern-literal-segment-matches-exactly
           - pattern-single-wildcard-matches-one-segment
           - pattern-multi-wildcard-matches-any-segments
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/policy_evaluation.rs
-        symbol: logical_module_boundary_validation_integration_test::policy_evaluation::should_module_patterns_match_segments_in_circular_modules
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_e2e_test::policy_evaluation::should_module_patterns_match_segments_in_circular_modules
         guarantees:
           - pattern-literal-segment-matches-exactly
           - pattern-single-wildcard-matches-one-segment
           - pattern-multi-wildcard-matches-any-segments
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/policy_evaluation.rs
-        symbol: logical_module_boundary_validation_integration_test::policy_evaluation::should_rule_dependency_kinds_select_the_dependencies
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_e2e_test::policy_evaluation::should_rule_dependency_kinds_select_the_dependencies
         guarantees:
           - rule-dependency-kinds-restrict-application
           - omitted-rule-dependency-kinds-apply-to-all
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/policy_evaluation.rs
-        symbol: logical_module_boundary_validation_integration_test::policy_evaluation::should_forbidden_rule_overrides_matching_allowed_rule
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_e2e_test::policy_evaluation::should_forbidden_rule_overrides_matching_allowed_rule
         guarantees:
           - violations-present
           - violation-kind-supported
@@ -386,18 +431,18 @@ test_maps:
           - violation-source-line-present
           - violation-source-column-present
           - forbidden-matches-reported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/policy_evaluation.rs
-        symbol: logical_module_boundary_validation_integration_test::policy_evaluation::should_forbidden_match_suppress_not_allowed_violation
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_e2e_test::policy_evaluation::should_forbidden_match_suppress_not_allowed_violation
         guarantees:
           - forbidden-matches-reported
           - forbidden-precedes-allowed
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/policy_evaluation.rs
-        symbol: logical_module_boundary_validation_integration_test::policy_evaluation::should_applicable_allowed_rules_use_target_union
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_e2e_test::policy_evaluation::should_applicable_allowed_rules_use_target_union
         guarantees:
           - violations-present
           - allowed-union-match-not-reported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/policy_evaluation.rs
-        symbol: logical_module_boundary_validation_integration_test::policy_evaluation::should_unmatched_applicable_allowed_rules_produce_violation
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_e2e_test::policy_evaluation::should_unmatched_applicable_allowed_rules_produce_violation
         guarantees:
           - violations-present
           - violation-kind-supported
@@ -410,8 +455,8 @@ test_maps:
           - violation-source-line-present
           - violation-source-column-present
           - allowed-union-miss-reported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/policy_evaluation.rs
-        symbol: logical_module_boundary_validation_integration_test::policy_evaluation::should_circular_rule_is_independent_from_allowed_rules
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_e2e_test::policy_evaluation::should_circular_rule_is_independent_from_allowed_rules
         guarantees:
           - violations-present
           - violation-kind-supported
@@ -426,25 +471,39 @@ test_maps:
           - circular-cycle-reported
           - circular-violation-cycle-path-present
           - allowed-union-match-not-reported
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/policy_evaluation.rs
-        symbol: logical_module_boundary_validation_integration_test::policy_evaluation::should_text_report_projects_circular_cycle_path
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_e2e_test::policy_evaluation::should_text_report_projects_circular_cycle_path
         guarantees:
           - circular-cycle-reported
           - circular-violation-cycle-path-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_e2e_test::policy_evaluation::should_violation_evidence_points_at_the_observed_position_inside_a_line
+        guarantees:
+          - violation-source-line-present
+          - violation-source-column-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_e2e_test::policy_evaluation::should_allowed_union_miss_reports_applicable_rule_ids
+        guarantees:
+          - allowed-union-miss-reported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_e2e_test::policy_evaluation::should_violation_column_counts_unicode_scalar_values
+        guarantees:
+          - violation-source-line-present
+          - violation-source-column-present
   - contract_id: contract.logical-module-boundary.validation-report
     tests:
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_complete_graph_without_violations_is_conformant
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_complete_graph_without_violations_is_conformant
         partition: completed-check-request
         guarantees:
           - conformant-decision
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_active_cfg_attr_contents_are_observed_like_plain_attributes
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_active_cfg_attr_contents_are_observed_like_plain_attributes
         partition: completed-check-request
         guarantees:
           - non-conformant-decision
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_unknown_attribute_macro_inside_active_cfg_attr_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unknown_attribute_macro_inside_active_cfg_attr_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -457,55 +516,55 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_standard_macro_arguments_are_observed_recursively
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_standard_macro_arguments_are_observed_recursively
         partition: completed-check-request
         guarantees:
           - non-conformant-decision
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_complete_graph_with_violations_is_non_conformant
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_complete_graph_with_violations_is_non_conformant
         partition: completed-check-request
         guarantees:
           - non-conformant-decision
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_safe_local_macro_observes_internal_paths_in_arguments
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_safe_local_macro_observes_internal_paths_in_arguments
         partition: completed-check-request
         guarantees:
           - non-conformant-decision
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_serde_function_path_observes_aliased_internal_dependency
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_serde_function_path_observes_aliased_internal_dependency
         partition: completed-check-request
         guarantees:
           - non-conformant-decision
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_exact_require_shape_macro_observes_internal_path_argument
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_exact_require_shape_macro_observes_internal_path_argument
         partition: completed-check-request
         guarantees:
           - non-conformant-decision
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_internal_module_named_like_a_prelude_type_is_observed
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_internal_module_named_like_a_prelude_type_is_observed
         partition: completed-check-request
         guarantees:
           - non-conformant-decision
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_nested_json_and_matches_guards_observe_internal_paths
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_nested_json_and_matches_guards_observe_internal_paths
         partition: completed-check-request
         guarantees:
           - non-conformant-decision
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_futures_select_arms_observe_internal_paths
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_futures_select_arms_observe_internal_paths
         partition: completed-check-request
         guarantees:
           - non-conformant-decision
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_confirmed_violations_are_non_conformant_even_with_possible_issues
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_confirmed_violations_are_non_conformant_even_with_possible_issues
         partition: completed-check-request
         guarantees:
           - non-conformant-decision
           - analysis-issue-has-possible-policy-impact
           - possible-policy-impact-rule-ids-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_unresolved_candidate_outside_the_policy_is_conformant
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unresolved_candidate_outside_the_policy_is_conformant
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -521,8 +580,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_unresolved_candidate_with_allowed_target_union_is_conformant
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unresolved_candidate_with_allowed_target_union_is_conformant
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -538,8 +597,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_unresolved_candidate_outside_allowed_target_union_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unresolved_candidate_outside_allowed_target_union_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -556,8 +615,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_unresolved_candidate_without_targets_is_indeterminate_for_allowed_rule
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unresolved_candidate_without_targets_is_indeterminate_for_allowed_rule
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -574,8 +633,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_unresolved_reference_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unresolved_reference_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -591,8 +650,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_thread_local_and_module_local_pattern_item_macro_are_conformant
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_thread_local_and_module_local_pattern_item_macro_are_conformant
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -602,8 +661,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_cfg_selected_dependency_uses_the_rustc_target_context
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_cfg_selected_dependency_uses_the_rustc_target_context
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -613,8 +672,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_selected_optional_dependency_uses_the_cargo_feature_context
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_selected_optional_dependency_uses_the_cargo_feature_context
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -624,8 +683,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_items_disabled_by_nested_cfg_attr_are_excluded
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_items_disabled_by_nested_cfg_attr_are_excluded
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -635,8 +694,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_inactive_cfg_items_are_excluded_before_dependency_observation
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_inactive_cfg_items_are_excluded_before_dependency_observation
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -646,8 +705,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_block_scoped_use_is_resolved_within_its_lexical_scope
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_block_scoped_use_is_resolved_within_its_lexical_scope
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -657,8 +716,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_local_binding_shadowing_does_not_create_a_module_dependency
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_local_binding_shadowing_does_not_create_a_module_dependency
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -668,8 +727,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_dependency_neutral_standard_macro_is_conformant
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_dependency_neutral_standard_macro_is_conformant
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -679,8 +738,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_dependency_neutral_external_macro_with_proven_identity_is_conformant
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_dependency_neutral_external_macro_with_proven_identity_is_conformant
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -690,8 +749,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_absolute_external_macro_import_ignore_local_item_shadow
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_absolute_external_macro_import_ignore_local_item_shadow
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -701,8 +760,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_absolute_external_macro_root_ignore_lexical_aliases
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_absolute_external_macro_root_ignore_lexical_aliases
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -712,8 +771,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_dependency_neutral_builtin_derive_is_conformant
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_dependency_neutral_builtin_derive_is_conformant
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -723,8 +782,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_external_derive_macros_with_proven_crate_identity_are_conformant
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_external_derive_macros_with_proven_crate_identity_are_conformant
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -734,8 +793,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_safe_local_single_arm_macro_is_conformant
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_safe_local_single_arm_macro_is_conformant
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -745,8 +804,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_serde_function_paths_to_same_module_helpers_are_conformant
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_serde_function_paths_to_same_module_helpers_are_conformant
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -756,8 +815,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_lexical_pattern_bindings_are_not_reported_as_unresolved
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_lexical_pattern_bindings_are_not_reported_as_unresolved
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -767,8 +826,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_package_crate_alias_is_resolved_for_library_targets
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_package_crate_alias_is_resolved_for_library_targets
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -778,8 +837,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_known_dependency_observing_macros_and_safe_serde_attributes_are_conformant
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_known_dependency_observing_macros_and_safe_serde_attributes_are_conformant
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -789,8 +848,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_dependency_neutral_builtin_and_serde_attributes_are_conformant
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_dependency_neutral_builtin_and_serde_attributes_are_conformant
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -800,8 +859,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_serde_prelude_function_path_is_conformant
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_serde_prelude_function_path_is_conformant
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -811,8 +870,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_safe_local_macro_allows_known_nested_macro
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_safe_local_macro_allows_known_nested_macro
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -822,8 +881,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_exact_require_contract_value_macro_is_conformant
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_exact_require_contract_value_macro_is_conformant
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -833,8 +892,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_exact_require_shape_macro_is_conformant
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_exact_require_shape_macro_is_conformant
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -844,8 +903,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_cfg_expression_macro_is_dependency_neutral
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_cfg_expression_macro_is_dependency_neutral
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -855,8 +914,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_generic_type_parameters_are_dependency_neutral
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_generic_type_parameters_are_dependency_neutral
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -866,8 +925,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_generic_associated_paths_are_dependency_neutral
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_generic_associated_paths_are_dependency_neutral
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -877,8 +936,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_renamed_extern_crate_is_resolved_as_external
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_renamed_extern_crate_is_resolved_as_external
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -888,8 +947,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_inactive_cfg_macro_statements_are_excluded_before_macro_observation
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_inactive_cfg_macro_statements_are_excluded_before_macro_observation
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -899,8 +958,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_serde_associated_function_path_of_same_module_type_is_conformant
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_serde_associated_function_path_of_same_module_type_is_conformant
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -910,8 +969,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_internal_glob_type_beside_external_alias_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_internal_glob_type_beside_external_alias_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -924,8 +983,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_alias_beside_glob_reexported_type_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_alias_beside_glob_reexported_type_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -938,8 +997,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_use_rooted_at_alias_beside_glob_module_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_use_rooted_at_alias_beside_glob_module_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -952,8 +1011,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_serde_path_rooted_at_same_module_type_beside_glob_type_is_local
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_serde_path_rooted_at_same_module_type_beside_glob_type_is_local
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -963,8 +1022,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_serde_path_rooted_at_same_module_value_resolves_glob_type
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_serde_path_rooted_at_same_module_value_resolves_glob_type
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -974,8 +1033,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_uses_in_inactive_cfg_expression_blocks_are_excluded_before_name_resolution
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_uses_in_inactive_cfg_expression_blocks_are_excluded_before_name_resolution
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -985,8 +1044,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_builtin_attribute_names_beside_glob_import_are_not_dependencies
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_builtin_attribute_names_beside_glob_import_are_not_dependencies
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -996,8 +1055,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_inactive_cfg_fields_are_excluded_before_name_observation
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_inactive_cfg_fields_are_excluded_before_name_observation
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -1007,8 +1066,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_safe_local_macro_allows_cfg_expression
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_safe_local_macro_allows_cfg_expression
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -1018,8 +1077,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_safe_local_macro_ignores_token_neutral_nested_arguments
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_safe_local_macro_ignores_token_neutral_nested_arguments
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -1029,8 +1088,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_inactive_cfg_attr_path_module_is_ignored
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_inactive_cfg_attr_path_module_is_ignored
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -1040,8 +1099,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - resolvable-syntax-has-no-possible-policy-impact
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_path_module_declaration_is_indeterminate_for_descendant_policy
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_path_module_declaration_is_indeterminate_for_descendant_policy
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1058,8 +1117,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_unparsable_module_is_indeterminate_for_descendant_policy
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unparsable_module_is_indeterminate_for_descendant_policy
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1075,8 +1134,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_resolved_attribution_macro_expansion_is_indeterminate_for_forbidden_component
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_resolved_attribution_macro_expansion_is_indeterminate_for_forbidden_component
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1092,8 +1151,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_resolved_attribution_macro_expansion_has_no_policy_impact_for_allowed_component
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_resolved_attribution_macro_expansion_has_no_policy_impact_for_allowed_component
         partition: completed-check-request
         guarantees:
           - conformant-decision
@@ -1109,8 +1168,8 @@ test_maps:
           - report-violations-present
           - dependency-neutral-has-no-policy-impact
           - unresolved-dependency-observation
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_path_module_declaration_is_indeterminate_for_child_policy
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_path_module_declaration_is_indeterminate_for_child_policy
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1127,8 +1186,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_active_cfg_attr_path_module_is_indeterminate_for_child_policy
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_active_cfg_attr_path_module_is_indeterminate_for_child_policy
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1142,8 +1201,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_source_union_treats_cfg_attr_path_module_as_policy_relevant
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_source_union_treats_cfg_attr_path_module_as_policy_relevant
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1154,8 +1213,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_json_report_projects_common_validation_result
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_json_report_projects_common_validation_result
         partition: completed-check-request
         guarantees:
           - json-schema-version-present
@@ -1169,8 +1228,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_public_resolved_attribution_report_schema_three
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_public_resolved_attribution_report_schema_three
         partition: completed-check-request
         guarantees:
           - resolved-attribution-json-schema-version-is-three
@@ -1178,8 +1237,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_text_report_projects_common_validation_result
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_text_report_projects_common_validation_result
         partition: completed-check-request
         guarantees:
           - analysis-issues-present
@@ -1189,19 +1248,18 @@ test_maps:
           - analysis-observation-outcome-supported
           - analysis-policy-impact-outcome-supported
           - report-serialization-supported
-          - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_custom_thread_local_names_are_not_registered
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_custom_thread_local_names_are_not_registered
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
           - analysis-issues-present
           - analysis-issue-code-supported
           - analysis-issue-reason-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_source_union_keeps_unresolved_internal_references_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_source_union_keeps_unresolved_internal_references_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1216,8 +1274,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_repeated_json_report_is_byte_stable
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_repeated_json_report_is_byte_stable
         partition: completed-check-request
         guarantees:
           - json-schema-version-present
@@ -1230,8 +1288,8 @@ test_maps:
           - report-decision-supported
           - report-violations-present
           - repeated-result-identical
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_unsupported_macro_expansion_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unsupported_macro_expansion_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1246,8 +1304,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_unsupported_derive_macro_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unsupported_derive_macro_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1262,8 +1320,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_shadowed_dependency_neutral_external_macro_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_shadowed_dependency_neutral_external_macro_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1278,8 +1336,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_absolute_unknown_external_macro_root_not_resolve_through_lexical_alias
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_absolute_unknown_external_macro_root_not_resolve_through_lexical_alias
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1294,8 +1352,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_local_item_shadowing_external_macro_crate_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_local_item_shadowing_external_macro_crate_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1310,8 +1368,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_ambiguous_dependency_neutral_external_macro_import_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_ambiguous_dependency_neutral_external_macro_import_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1326,8 +1384,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_altered_runtime_item_macro_definition_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_altered_runtime_item_macro_definition_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1342,8 +1400,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_invalid_runtime_item_macro_arguments_are_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_invalid_runtime_item_macro_arguments_are_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1358,8 +1416,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_unsupported_pattern_item_macro_and_thread_local_shapes_are_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unsupported_pattern_item_macro_and_thread_local_shapes_are_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1374,8 +1432,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_unsupported_local_macro_shapes_are_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unsupported_local_macro_shapes_are_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1390,8 +1448,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_ambiguous_runtime_macro_import_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_ambiguous_runtime_macro_import_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1406,8 +1464,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_unknown_external_derive_macro_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unknown_external_derive_macro_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1422,8 +1480,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_unknown_external_single_segment_derive_alias_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unknown_external_single_segment_derive_alias_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1438,8 +1496,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_mixed_external_derive_alias_candidates_are_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_mixed_external_derive_alias_candidates_are_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1454,8 +1512,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_local_macro_with_internal_path_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_local_macro_with_internal_path_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1470,8 +1528,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_invalid_serde_function_path_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_invalid_serde_function_path_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1484,8 +1542,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_unsupported_serde_function_path_shape_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unsupported_serde_function_path_shape_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1498,8 +1556,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_inner_local_macro_shadowing_preserves_fail_closed_behavior
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_inner_local_macro_shadowing_preserves_fail_closed_behavior
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1512,8 +1570,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_exact_require_macro_with_shadowed_err_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_exact_require_macro_with_shadowed_err_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1526,8 +1584,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_require_shape_macro_without_local_definition_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_require_shape_macro_without_local_definition_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1540,8 +1598,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_exact_require_macro_with_shadowed_format_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_exact_require_macro_with_shadowed_format_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1554,8 +1612,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_exact_require_macro_with_block_shadowing_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_exact_require_macro_with_block_shadowing_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1568,8 +1626,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_exact_require_macro_with_block_item_shadowing_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_exact_require_macro_with_block_item_shadowing_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1582,8 +1640,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_require_shape_macro_with_unknown_method_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_require_shape_macro_with_unknown_method_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1596,8 +1654,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_shadowed_nested_macro_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_shadowed_nested_macro_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1610,8 +1668,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_multi_arm_local_macro_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_multi_arm_local_macro_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1624,8 +1682,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_cfg_guarded_local_macro_is_not_safe
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_cfg_guarded_local_macro_is_not_safe
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1638,8 +1696,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_unknown_cfg_guarded_local_macro_is_not_safe
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unknown_cfg_guarded_local_macro_is_not_safe
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1652,8 +1710,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_safe_local_macro_at_item_position_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_safe_local_macro_at_item_position_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1666,8 +1724,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_shadowed_builtin_macro_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_shadowed_builtin_macro_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1680,24 +1738,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_unsupported_name_resolution_is_indeterminate
-        partition: completed-check-request
-        guarantees:
-          - indeterminate-decision
-          - analysis-issues-present
-          - analysis-issue-code-supported
-          - analysis-issue-reason-present
-          - analysis-issue-affected-scope-present
-          - possible-policy-impact-rule-ids-present
-          - analysis-observation-outcome-supported
-          - analysis-policy-impact-outcome-supported
-          - report-serialization-supported
-          - report-ordering-canonical
-          - report-decision-supported
-          - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_unresolved_single_segment_type_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unsupported_name_resolution_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1712,8 +1754,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_unsupported_expression_name_resolution_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unresolved_single_segment_type_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1728,8 +1770,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_dev_dependency_is_unavailable_to_binary_target
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unsupported_expression_name_resolution_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1744,8 +1786,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_serde_function_path_with_unknown_alias_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_dev_dependency_is_unavailable_to_binary_target
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1760,92 +1802,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_undeclared_package_name_is_not_treated_as_a_library_alias
-        partition: completed-check-request
-        guarantees:
-          - indeterminate-decision
-          - analysis-issues-present
-          - analysis-issue-code-supported
-          - possible-policy-impact-rule-ids-present
-          - analysis-observation-outcome-supported
-          - analysis-policy-impact-outcome-supported
-          - report-serialization-supported
-          - report-ordering-canonical
-          - report-decision-supported
-          - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_package_name_is_not_external_without_a_library_target
-        partition: completed-check-request
-        guarantees:
-          - indeterminate-decision
-          - analysis-issues-present
-          - analysis-issue-code-supported
-          - possible-policy-impact-rule-ids-present
-          - analysis-observation-outcome-supported
-          - analysis-policy-impact-outcome-supported
-          - report-serialization-supported
-          - report-ordering-canonical
-          - report-decision-supported
-          - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_serde_function_path_with_shadowed_prelude_is_indeterminate
-        partition: completed-check-request
-        guarantees:
-          - indeterminate-decision
-          - analysis-issues-present
-          - analysis-issue-code-supported
-          - possible-policy-impact-rule-ids-present
-          - analysis-observation-outcome-supported
-          - analysis-policy-impact-outcome-supported
-          - report-serialization-supported
-          - report-ordering-canonical
-          - report-decision-supported
-          - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_serde_function_path_without_implicit_prelude_is_indeterminate
-        partition: completed-check-request
-        guarantees:
-          - indeterminate-decision
-          - analysis-issues-present
-          - analysis-issue-code-supported
-          - possible-policy-impact-rule-ids-present
-          - analysis-observation-outcome-supported
-          - analysis-policy-impact-outcome-supported
-          - report-serialization-supported
-          - report-ordering-canonical
-          - report-decision-supported
-          - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_serde_function_path_with_ambiguous_glob_is_indeterminate
-        partition: completed-check-request
-        guarantees:
-          - indeterminate-decision
-          - analysis-issues-present
-          - analysis-issue-code-supported
-          - possible-policy-impact-rule-ids-present
-          - analysis-observation-outcome-supported
-          - analysis-policy-impact-outcome-supported
-          - report-serialization-supported
-          - report-ordering-canonical
-          - report-decision-supported
-          - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_no_implicit_prelude_keeps_prelude_names_unresolved
-        partition: completed-check-request
-        guarantees:
-          - indeterminate-decision
-          - analysis-issues-present
-          - analysis-issue-code-supported
-          - possible-policy-impact-rule-ids-present
-          - analysis-observation-outcome-supported
-          - analysis-policy-impact-outcome-supported
-          - report-serialization-supported
-          - report-ordering-canonical
-          - report-decision-supported
-          - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_unsupported_syntax_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_serde_function_path_with_unknown_alias_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1860,8 +1818,92 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_unsupported_analysis_context_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_undeclared_package_name_is_not_treated_as_a_library_alias
+        partition: completed-check-request
+        guarantees:
+          - indeterminate-decision
+          - analysis-issues-present
+          - analysis-issue-code-supported
+          - possible-policy-impact-rule-ids-present
+          - analysis-observation-outcome-supported
+          - analysis-policy-impact-outcome-supported
+          - report-serialization-supported
+          - report-ordering-canonical
+          - report-decision-supported
+          - report-violations-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_package_name_is_not_external_without_a_library_target
+        partition: completed-check-request
+        guarantees:
+          - indeterminate-decision
+          - analysis-issues-present
+          - analysis-issue-code-supported
+          - possible-policy-impact-rule-ids-present
+          - analysis-observation-outcome-supported
+          - analysis-policy-impact-outcome-supported
+          - report-serialization-supported
+          - report-ordering-canonical
+          - report-decision-supported
+          - report-violations-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_serde_function_path_with_shadowed_prelude_is_indeterminate
+        partition: completed-check-request
+        guarantees:
+          - indeterminate-decision
+          - analysis-issues-present
+          - analysis-issue-code-supported
+          - possible-policy-impact-rule-ids-present
+          - analysis-observation-outcome-supported
+          - analysis-policy-impact-outcome-supported
+          - report-serialization-supported
+          - report-ordering-canonical
+          - report-decision-supported
+          - report-violations-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_serde_function_path_without_implicit_prelude_is_indeterminate
+        partition: completed-check-request
+        guarantees:
+          - indeterminate-decision
+          - analysis-issues-present
+          - analysis-issue-code-supported
+          - possible-policy-impact-rule-ids-present
+          - analysis-observation-outcome-supported
+          - analysis-policy-impact-outcome-supported
+          - report-serialization-supported
+          - report-ordering-canonical
+          - report-decision-supported
+          - report-violations-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_serde_function_path_with_ambiguous_glob_is_indeterminate
+        partition: completed-check-request
+        guarantees:
+          - indeterminate-decision
+          - analysis-issues-present
+          - analysis-issue-code-supported
+          - possible-policy-impact-rule-ids-present
+          - analysis-observation-outcome-supported
+          - analysis-policy-impact-outcome-supported
+          - report-serialization-supported
+          - report-ordering-canonical
+          - report-decision-supported
+          - report-violations-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_no_implicit_prelude_keeps_prelude_names_unresolved
+        partition: completed-check-request
+        guarantees:
+          - indeterminate-decision
+          - analysis-issues-present
+          - analysis-issue-code-supported
+          - possible-policy-impact-rule-ids-present
+          - analysis-observation-outcome-supported
+          - analysis-policy-impact-outcome-supported
+          - report-serialization-supported
+          - report-ordering-canonical
+          - report-decision-supported
+          - report-violations-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unsupported_syntax_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1876,8 +1918,8 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/validation_report.rs
-        symbol: logical_module_boundary_validation_integration_test::validation_report::should_missing_target_required_feature_is_indeterminate
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unsupported_analysis_context_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision
@@ -1892,124 +1934,166 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_missing_target_required_feature_is_indeterminate
+        partition: completed-check-request
+        guarantees:
+          - indeterminate-decision
+          - analysis-issues-present
+          - analysis-issue-code-supported
+          - analysis-issue-reason-present
+          - analysis-issue-affected-scope-present
+          - possible-policy-impact-rule-ids-present
+          - analysis-observation-outcome-supported
+          - analysis-policy-impact-outcome-supported
+          - report-serialization-supported
+          - report-ordering-canonical
+          - report-decision-supported
+          - report-violations-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_e2e_test::policy_evaluation::should_warning_only_violation_is_non_conformant
+        partition: completed-check-request
+        guarantees:
+          - non-conformant-decision
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_dependency_edges_report_positions_and_kinds_in_canonical_order
+        partition: completed-check-request
+        guarantees:
+          - report-ordering-canonical
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_report_keys_in_canonical_order_regardless_of_declaration_order
+        partition: completed-check-request
+        guarantees:
+          - report-ordering-canonical
+          - possible-policy-impact-rule-ids-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_text_report_carries_the_same_entries_as_json
+        partition: completed-check-request
+        guarantees:
+          - report-serialization-supported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_rule_for_another_dependency_kind_has_no_policy_impact
+        partition: completed-check-request
+        guarantees:
+          - dependency-neutral-has-no-policy-impact
   - contract_id: contract.logical-module-boundary.cli-outcome
     tests:
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
-        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_root_help_exits_with_zero
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_root_help_exits_with_zero
         partition: cli-information-request
         guarantees:
           - exit-code-zero
           - cli-information-written-to-stdout
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
-        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_check_help_exits_with_zero
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_check_help_exits_with_zero
         partition: cli-information-request
         guarantees:
           - exit-code-zero
           - cli-information-written-to-stdout
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
-        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_version_exits_with_zero
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_version_exits_with_zero
         partition: cli-information-request
         guarantees:
           - exit-code-zero
           - cli-information-written-to-stdout
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
-        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_conformant_result_exits_with_zero
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_conformant_result_exits_with_zero
         partition: conformant-result
         guarantees:
           - exit-code-zero
           - completed-result-written-to-stdout
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
-        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_non_conformant_result_exits_with_one
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_non_conformant_result_exits_with_one
         partition: non-conformant-result
         guarantees:
           - non-conformant-exit-code
           - completed-result-written-to-stdout
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
-        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_indeterminate_result_exits_with_two
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_indeterminate_result_exits_with_two
         partition: indeterminate-result
         guarantees:
           - indeterminate-exit-code
           - completed-result-written-to-stdout
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
-        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_execution_failure_exits_with_three
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_execution_failure_exits_with_three
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
           - execution-failure-writes-stderr-diagnostic
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
-        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_stdout_write_failure_exits_with_three
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_stdout_write_failure_exits_with_three
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
           - execution-failure-writes-stderr-diagnostic
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
-        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_invalid_cli_options_are_rejected
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_invalid_cli_options_are_rejected
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
           - execution-failure-writes-stderr-diagnostic
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
-        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_disabled_auto_discovery_rejects_hidden_target
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_disabled_auto_discovery_rejects_hidden_target
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
           - execution-failure-writes-stderr-diagnostic
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
-        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_missing_target_source_is_rejected
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_missing_target_source_is_rejected
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
           - execution-failure-writes-stderr-diagnostic
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
-        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_invalid_manifest_and_target_requests_fail_with_diagnostics
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_invalid_manifest_and_target_requests_fail_with_diagnostics
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
           - execution-failure-writes-stderr-diagnostic
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
-        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_manifest_target_and_dependency_types_are_rejected
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_manifest_target_and_dependency_types_are_rejected
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
           - execution-failure-writes-stderr-diagnostic
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
-        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_malformed_manifest_shapes_fail_before_analysis
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_malformed_manifest_shapes_fail_before_analysis
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
           - execution-failure-writes-stderr-diagnostic
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
-        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_missing_required_analysis_context_is_rejected
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_missing_required_analysis_context_is_rejected
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
           - execution-failure-writes-stderr-diagnostic
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
-        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_missing_boundary_policy_report_its_path
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_missing_boundary_policy_report_its_path
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
           - execution-failure-writes-stderr-diagnostic
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
-        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_invalid_boundary_policy_exits_with_three
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_invalid_boundary_policy_exits_with_three
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
           - execution-failure-writes-stderr-diagnostic
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
-        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_missing_boundary_policy_source_is_rejected
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_missing_boundary_policy_source_is_rejected
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
           - execution-failure-writes-stderr-diagnostic
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
-        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_missing_module_file_report_candidates_and_declaration_location
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_missing_module_file_report_candidates_and_declaration_location
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code
           - execution-failure-writes-stderr-diagnostic
-      - path: tests/contracts/logical_module_boundary_validation_integration_test/cli_outcome.rs
-        symbol: logical_module_boundary_validation_integration_test::cli_outcome::should_project_root_is_required_for_check
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_project_root_is_required_for_check
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code

@@ -6,7 +6,13 @@ routes:
     hops:
       - boundary-policy-input
       - boundary-validation
+      - boundary-evaluation
+  - route_id: request-boundary-policy
+    contract_id: contract.logical-module-boundary.boundary-policy-input
+    hops:
       - command-interface
+      - boundary-validation
+      - boundary-evaluation
   - route_id: observe-dependency-graph
     contract_id: contract.logical-module-boundary.dependency-graph
     hops:
@@ -21,10 +27,12 @@ routes:
   - route_id: present-validation-report
     contract_id: contract.logical-module-boundary.validation-report
     hops:
-      - boundary-validation
       - command-interface
+      - boundary-validation
+      - boundary-evaluation
   - route_id: present-cli-outcome
     contract_id: contract.logical-module-boundary.cli-outcome
     hops:
-      - boundary-validation
       - command-interface
+      - boundary-validation
+      - boundary-evaluation

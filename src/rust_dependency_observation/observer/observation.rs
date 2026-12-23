@@ -50,7 +50,6 @@ fn observe(
     let mut observer = Observer {
         project_root: project_root.to_path_buf(),
         cfg_context,
-        source_lines: BTreeMap::new(),
         external_crates,
         context_dependent_crates,
         self_crate_aliases: BTreeSet::new(),

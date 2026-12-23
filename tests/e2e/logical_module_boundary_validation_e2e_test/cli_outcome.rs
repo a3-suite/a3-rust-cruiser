@@ -1,5 +1,5 @@
 // contract_id: contract.logical-module-boundary.cli-outcome
-// integration_id: logical-module-boundary-cli-outcome
+// flow_id: logical-module-boundary-cli-outcome
 
 use super::*;
 

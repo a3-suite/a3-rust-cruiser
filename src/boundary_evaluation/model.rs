@@ -52,14 +52,15 @@ pub struct ModuleDeclaration {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+// Declaration order is the canonical report order: ascending by `as_str`.
 pub enum DependencyKind {
     Import,
-    ReExport,
     PathReference,
+    ReExport,
 }
 
 impl DependencyKind {
-    pub const ALL: [Self; 3] = [Self::Import, Self::ReExport, Self::PathReference];
+    pub const ALL: [Self; 3] = [Self::Import, Self::PathReference, Self::ReExport];
 
     pub fn as_str(self) -> &'static str {
         match self {

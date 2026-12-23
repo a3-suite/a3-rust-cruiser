@@ -4,7 +4,6 @@ elements:
   - element_id: src-entrypoints
     element_kind: directory
     path: src
-    primary_area_kind: source
     area_kinds:
       - source
     source_control: managed
@@ -12,7 +11,6 @@ elements:
   - element_id: src-command-interface
     element_kind: directory
     path: src/command_interface
-    primary_area_kind: source
     area_kinds:
       - source
     source_control: managed
@@ -20,7 +18,6 @@ elements:
   - element_id: src-boundary-validation
     element_kind: directory
     path: src/boundary_validation
-    primary_area_kind: source
     area_kinds:
       - source
     source_control: managed
@@ -28,7 +25,6 @@ elements:
   - element_id: src-boundary-evaluation
     element_kind: directory
     path: src/boundary_evaluation
-    primary_area_kind: source
     area_kinds:
       - source
     source_control: managed
@@ -36,7 +32,6 @@ elements:
   - element_id: src-rust-dependency-observation
     element_kind: directory
     path: src/rust_dependency_observation
-    primary_area_kind: source
     area_kinds:
       - source
     source_control: managed
@@ -44,7 +39,6 @@ elements:
   - element_id: src-boundary-policy-input
     element_kind: directory
     path: src/boundary_policy_input
-    primary_area_kind: source
     area_kinds:
       - source
     source_control: managed

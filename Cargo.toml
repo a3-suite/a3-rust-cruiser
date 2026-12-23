@@ -13,4 +13,4 @@ toml = "0.8"
 
 [[test]]
 name = "logical_module_boundary_validation"
-path = "tests/contracts/logical_module_boundary_validation_integration_test.rs"
+path = "tests/e2e/logical_module_boundary_validation_e2e_test.rs"
