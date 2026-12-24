@@ -533,7 +533,8 @@ impl Observer {
                 &self.external_crates,
                 &self.self_crate_aliases,
                 &self.exported_items,
-            );
+            )
+            .for_imports();
             let mut resolved = resolver.resolve_path(
                 source_id,
                 source_variant,
@@ -555,9 +556,9 @@ impl Observer {
                 continue;
             }
             if resolved.is_empty()
-                && let Some(first) = path.first().filter(|first| {
-                    known_external_crate(first) || self.external_crates.contains(*first)
-                })
+                && let Some(first) = path
+                    .first()
+                    .filter(|first| resolver.names_external_crate(first))
             {
                 resolved.push((first.clone(), TargetScope::ExternalCrate));
             }

@@ -9,6 +9,9 @@ pub(super) struct PathResolver<'a> {
     external_crates: &'a BTreeSet<String>,
     self_crate_aliases: &'a BTreeSet<String>,
     exported_items: &'a BTreeMap<String, BTreeSet<String>>,
+    /// Whether the resolved paths are imported. An import binds its last name in every namespace,
+    /// while a path in an expression or a type reads only one.
+    imports: bool,
     /// Internal glob targets that may bind a path root an alias of unknown namespace also binds.
     ambiguous_root_targets: RefCell<Vec<String>>,
 }
@@ -39,13 +42,37 @@ impl<'a> PathResolver<'a> {
             external_crates,
             self_crate_aliases,
             exported_items,
+            imports: false,
             ambiguous_root_targets: RefCell::new(Vec::new()),
+        }
+    }
+
+    pub(super) fn for_imports(self) -> Self {
+        Self {
+            imports: true,
+            ..self
         }
     }
 
     /// The internal targets that make the last resolved path ambiguous, if any.
     pub(super) fn take_ambiguous_root_targets(&self) -> Vec<String> {
         self.ambiguous_root_targets.take()
+    }
+
+    /// Whether every module can name an external crate `name`, which includes the names that the
+    /// crate root binds by `extern crate`.
+    pub(super) fn names_external_crate(&self, name: &str) -> bool {
+        super::super::rust_syntax::known_external_crate(name)
+            || self.external_crates.contains(name)
+            || self.root_binds_external_crate(name)
+    }
+
+    fn root_binds_external_crate(&self, name: &str) -> bool {
+        self.records.get("crate").is_some_and(|root| {
+            root.variants
+                .iter()
+                .any(|variant| variant.external_crate_aliases.contains(name))
+        })
     }
 
     pub(super) fn may_reference_internal_module(
@@ -182,11 +209,10 @@ fn resolve_path_inner(
     if path.is_empty() {
         return Vec::new();
     }
-    if absolute_external {
+    let names_self_crate = resolver.self_crate_aliases.contains(&path[0]);
+    if absolute_external && !names_self_crate {
         let first = &path[0];
-        return if super::super::rust_syntax::known_external_crate(first)
-            || resolver.external_crates.contains(first)
-        {
+        return if resolver.names_external_crate(first) {
             vec![(first.clone(), TargetScope::ExternalCrate)]
         } else {
             Vec::new()
@@ -195,18 +221,40 @@ fn resolve_path_inner(
     if alias_depth > resolver.records.len() {
         return Vec::new();
     }
-    if resolver.self_crate_aliases.contains(&path[0])
-        || context.source_variant.self_crate_aliases.contains(&path[0])
-    {
+    if names_self_crate || context.source_variant.self_crate_aliases.contains(&path[0]) {
         let mut crate_path = vec!["crate".to_owned()];
         crate_path.extend_from_slice(&path[1..]);
-        return resolve_path_inner(resolver, context, &crate_path, false, alias_depth + 1);
+        let mut resolved =
+            resolve_path_inner(resolver, context, &crate_path, false, alias_depth + 1);
+        // Another cfg branch may bind the name to an external crate.
+        if names_self_crate && resolver.root_binds_external_crate(&path[0])
+            || !absolute_external
+                && context
+                    .source_variant
+                    .external_crate_aliases
+                    .contains(&path[0])
+        {
+            resolved.push((path[0].clone(), TargetScope::ExternalCrate));
+        }
+        return resolved;
     }
+    let may_name_extern_crate = path.len() > 1 || resolver.imports;
     if let Some(candidates) = context.aliases.get(&path[0]) {
         // A path of two or more segments resolves its root in the type namespace, where a glob
         // import can still provide the name when the alias binds only a value.
         let glob_may_bind_root = path.len() > 1 && !context.glob_imports.is_empty();
         let mut resolved = Vec::new();
+        // Another cfg branch of this module may bind the name by `extern crate`, unless the alias
+        // comes from an inner scope and hides both.
+        if may_name_extern_crate
+            && context
+                .source_variant
+                .external_crate_aliases
+                .contains(&path[0])
+            && context.source_variant.use_aliases.get(&path[0]) == Some(candidates)
+        {
+            resolved.push((path[0].clone(), TargetScope::ExternalCrate));
+        }
         let mut unknown_namespace = false;
         let mut type_bound = false;
         for alias in candidates {
@@ -264,21 +312,17 @@ fn resolve_path_inner(
         }
         first => {
             let source_parts = context.source_module.split("::").collect::<Vec<_>>();
-            let candidates = if source_parts.len() > 1 {
-                vec![
-                    format!("{}::{first}", context.source_module),
-                    format!("crate::{first}"),
-                ]
+            let parents = if source_parts.len() > 1 {
+                vec![context.source_module, "crate"]
             } else {
-                vec![format!("crate::{first}")]
+                vec!["crate"]
             };
-            if let Some(local) = candidates.into_iter().find(|candidate| {
-                context.all_modules.iter().any(|module| {
-                    module == candidate || module.starts_with(&(candidate.clone() + "::"))
-                })
-            }) {
-                (local, &path[1..])
-            } else if path.len() > 1
+            if let Some(parent) = parents
+                .into_iter()
+                .find(|parent| context.all_modules.contains(&format!("{parent}::{first}")))
+            {
+                (parent.to_owned(), path)
+            } else if may_name_extern_crate
                 && context
                     .source_variant
                     .external_crate_aliases
@@ -302,8 +346,7 @@ fn resolve_path_inner(
             {
                 return resolved;
             } else {
-                let is_external_crate = super::super::rust_syntax::known_external_crate(first)
-                    || resolver.external_crates.contains(first)
+                let is_external_crate = resolver.names_external_crate(first)
                     || context
                         .source_variant
                         .external_crate_aliases
@@ -317,22 +360,27 @@ fn resolve_path_inner(
     };
     let mut candidate = base;
     if context.all_modules.contains(&candidate) {
+        // Targets of the cfg branches that bind a module's name by `extern crate` instead.
+        let mut resolved = Vec::new();
         for (index, segment) in remainder.iter().enumerate() {
             let next = format!("{candidate}::{segment}");
+            let extern_crate_targets = resolve_extern_crate_item(
+                resolver,
+                context,
+                &candidate,
+                &remainder[index..],
+                alias_depth,
+            );
             if context.all_modules.contains(&next) {
+                resolved.extend(extern_crate_targets.unwrap_or_default());
                 candidate = next;
             } else {
                 if segment == "self" && index + 1 == remainder.len() {
                     break;
                 }
                 let roots_more_segments = index + 1 < remainder.len();
-                if let Some(resolved) = resolve_extern_crate_item(
-                    resolver,
-                    context,
-                    &candidate,
-                    &remainder[index..],
-                    alias_depth,
-                ) {
+                if let Some(targets) = extern_crate_targets {
+                    resolved.extend(targets);
                     return resolved;
                 }
                 let declared_item = resolver.records.get(&candidate).is_some_and(|record| {
@@ -349,14 +397,14 @@ fn resolve_path_inner(
                     .exported_items
                     .get(&candidate)
                     .is_some_and(|items| items.contains(segment));
-                return if declared_item || alias_depth > 0 {
-                    vec![(candidate, TargetScope::InternalModule)]
-                } else {
-                    Vec::new()
-                };
+                if declared_item || alias_depth > 0 {
+                    resolved.push((candidate, TargetScope::InternalModule));
+                }
+                return resolved;
             }
         }
-        return vec![(candidate, TargetScope::InternalModule)];
+        resolved.push((candidate, TargetScope::InternalModule));
+        return resolved;
     }
     let external = candidate
         .split("::")
@@ -378,31 +426,49 @@ fn resolve_extern_crate_item(
     let variants = &resolver.records.get(module)?.variants;
     // A path that ends here may name a value declared under the same name instead.
     if rest.is_empty()
+        && !resolver.imports
         && variants
             .iter()
             .any(|variant| variant.declared_value_items.contains(name))
     {
         return None;
     }
-    let mut resolved = if variants
+    let mut resolved = Vec::new();
+    let mut names_crate = false;
+    if variants
         .iter()
         .any(|variant| variant.self_crate_aliases.contains(name))
     {
         let mut crate_path = vec!["crate".to_owned()];
         crate_path.extend_from_slice(rest);
-        resolve_path_inner(resolver, context, &crate_path, false, alias_depth + 1)
-    } else if variants
+        resolved.extend(resolve_path_inner(
+            resolver,
+            context,
+            &crate_path,
+            false,
+            alias_depth + 1,
+        ));
+        names_crate = true;
+    }
+    if variants
         .iter()
         .any(|variant| variant.external_crate_aliases.contains(name))
     {
-        vec![(name.clone(), TargetScope::ExternalCrate)]
-    } else {
+        resolved.push((name.clone(), TargetScope::ExternalCrate));
+        names_crate = true;
+    }
+    if !names_crate {
         return None;
-    };
-    // Another cfg branch may bind the name with `use`, which is observed as this module's item.
-    let may_name_internal_item = variants
-        .iter()
-        .any(|variant| variant.use_aliases.contains_key(name));
+    }
+    // Another cfg branch may bind the name with `use` or a type declaration, which is observed as
+    // this module's item, as is a value imported under the same name. A child module is observed
+    // as itself.
+    let names_child_module = context.all_modules.contains(&format!("{module}::{name}"));
+    let may_name_internal_item = variants.iter().any(|variant| {
+        variant.use_aliases.contains_key(name)
+            || !names_child_module && variant.declared_type_items.contains(name)
+            || rest.is_empty() && variant.declared_value_items.contains(name)
+    });
     // The crate root adds the name to the extern prelude, so only another module is depended on.
     if module != "crate" || may_name_internal_item {
         resolved.push((module.to_owned(), TargetScope::InternalModule));
@@ -637,10 +703,11 @@ fn alias_namespace(
             return AliasNamespace::Unknown;
         };
         if context.all_modules.contains(&format!("{module}::{name}"))
-            || record
-                .variants
-                .iter()
-                .any(|variant| variant.declared_type_items.contains(name))
+            || record.variants.iter().any(|variant| {
+                variant.declared_type_items.contains(name)
+                    || variant.external_crate_aliases.contains(name)
+                    || variant.self_crate_aliases.contains(name)
+            })
         {
             // cfg branches may declare a value alone under the name of a type.
             return if record

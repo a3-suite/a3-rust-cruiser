@@ -1885,6 +1885,256 @@ fn should_source_union_observes_both_an_extern_crate_and_a_use_of_one_name() {
 }
 
 #[test]
+fn should_root_extern_crate_names_be_usable_from_every_module() {
+    let internal = "internal-module";
+    let external = "external-crate";
+    let cases = [
+        (
+            "",
+            "fn run() { runtime_std::process::exit(0) }",
+            vec![("crate::user", "runtime_std", external)],
+        ),
+        (
+            "",
+            "fn run() { ::runtime_std::process::exit(0) }",
+            vec![("crate::user", "runtime_std", external)],
+        ),
+        (
+            "",
+            "use runtime_std::process;",
+            vec![("crate::user", "runtime_std", external)],
+        ),
+        (
+            "",
+            "use runtime_std as renamed;",
+            vec![("crate::user", "runtime_std", external)],
+        ),
+        (
+            "mod nested { pub extern crate std as inner; }\nmod other { pub mod inner {} }",
+            "use crate::nested::inner;\nuse crate::other::*;\nfn run() { inner::process::exit(0) }",
+            vec![
+                ("crate::user", "crate::nested", internal),
+                ("crate::user", "crate::nested", internal),
+                ("crate::user", "crate::other", internal),
+                ("crate::user", "inner", external),
+                ("crate::user", "inner", external),
+            ],
+        ),
+        (
+            "extern crate self as me;\nmod api { pub struct Thing; }",
+            "extern crate core as me;\nfn run(_: ::me::api::Thing) {}",
+            vec![("crate::user", "crate::api", internal)],
+        ),
+        (
+            "extern crate self as core;\nmod api { pub struct Thing; }",
+            "fn run(_: core::api::Thing, _: ::core::api::Thing) {}",
+            vec![
+                ("crate::user", "crate::api", internal),
+                ("crate::user", "crate::api", internal),
+            ],
+        ),
+        (
+            "extern crate self as me;\nmod api { pub struct Thing; }",
+            "fn run(_: ::me::api::Thing) {}",
+            vec![("crate::user", "crate::api", internal)],
+        ),
+        (
+            "",
+            "mod runtime_std { pub fn run() {} }\nfn run() { runtime_std::run() }",
+            vec![("crate::user", "crate::user::runtime_std", internal)],
+        ),
+        (
+            "mod other { pub fn run() {} }",
+            "use crate::other as runtime_std;\nfn run() { runtime_std::run() }",
+            vec![
+                ("crate::user", "crate::other", internal),
+                ("crate::user", "crate::other", internal),
+            ],
+        ),
+        (
+            "",
+            "enum runtime_std { A }\nfn run() { let _ = runtime_std::A; }",
+            vec![],
+        ),
+    ];
+
+    for (root_items, user, expected) in cases {
+        // Arrange
+        let fixture = TempFixture::new("root-extern-crate-names");
+        fixture.write(
+            "src/main.rs",
+            &format!("extern crate std as runtime_std;\nmod user;\n{root_items}\nfn main() {{}}\n"),
+        );
+        fixture.write("src/user.rs", user);
+
+        // Act
+        let report = completed_json(&run_check(&fixture, "json"), 0);
+
+        // Assert
+        assert_eq!(dependency_targets(&report), expected, "{root_items} {user}");
+        assert_eq!(report["analysis_issues"], serde_json::json!([]));
+    }
+}
+
+#[test]
+fn should_nested_extern_crate_names_stay_out_of_other_modules() {
+    // Arrange
+    let fixture = TempFixture::new("nested-extern-crate-name");
+    fixture.write(
+        "src/main.rs",
+        "mod nested { extern crate std as inner; }\nmod user;\nfn main() {}\n",
+    );
+    fixture.write("src/user.rs", "fn run() { inner::process::exit(0) }\n");
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert_eq!(dependency_targets(&report), []);
+    assert_eq!(
+        report["analysis_issues"][0]["reason"],
+        "unable to resolve path inner::process::exit"
+    );
+}
+
+#[test]
+fn should_source_union_observes_both_an_extern_crate_and_an_item_of_one_name() {
+    let internal = "internal-module";
+    let external = "external-crate";
+    let module = "mod imp { pub mod mem { pub fn drop(_: i32) {} } }";
+    let cases = [
+        (
+            module,
+            "",
+            "fn run() { crate::imp::mem::drop(1) }",
+            vec![
+                ("crate::user", "crate::imp::mem", internal),
+                ("crate::user", "imp", external),
+            ],
+        ),
+        (
+            module,
+            "",
+            "fn run() { imp::mem::drop(1) }",
+            vec![
+                ("crate::user", "crate::imp::mem", internal),
+                ("crate::user", "imp", external),
+            ],
+        ),
+        (
+            module,
+            "fn run() { imp::mem::drop(1) }",
+            "",
+            vec![
+                ("crate", "crate::imp::mem", internal),
+                ("crate", "imp", external),
+            ],
+        ),
+        (
+            "struct imp {}",
+            "",
+            "use crate::imp;",
+            vec![
+                ("crate::user", "crate", internal),
+                ("crate::user", "imp", external),
+            ],
+        ),
+        (
+            "use crate::local as imp;",
+            "mod local { pub mod mem { pub fn drop(_: i32) {} } }\nfn run() { imp::mem::drop(1) }",
+            "",
+            vec![
+                ("crate", "crate::local", internal),
+                ("crate", "crate::local::mem", internal),
+                ("crate", "imp", external),
+            ],
+        ),
+        (
+            "use crate::local as imp;",
+            "mod local {}\nuse imp as picked;",
+            "",
+            vec![
+                ("crate", "crate::local", internal),
+                ("crate", "crate::local", internal),
+                ("crate", "imp", external),
+            ],
+        ),
+        (
+            "extern crate self as imp;",
+            "mod mem { pub fn drop(_: i32) {} }",
+            "fn run() { ::imp::mem::drop(1) }",
+            vec![
+                ("crate::user", "crate::mem", internal),
+                ("crate::user", "imp", external),
+            ],
+        ),
+        (
+            "extern crate self as imp;",
+            "mod mem { pub fn drop(_: i32) {} }",
+            "fn run() { crate::imp::mem::drop(1) }",
+            vec![
+                ("crate::user", "crate::mem", internal),
+                ("crate::user", "imp", external),
+            ],
+        ),
+        (
+            "struct imp {}",
+            "use imp as picked;",
+            "",
+            vec![("crate", "imp", external)],
+        ),
+        (
+            "fn imp() {}",
+            "",
+            "use crate::imp as picked;",
+            vec![
+                ("crate::user", "crate", internal),
+                ("crate::user", "imp", external),
+            ],
+        ),
+        (
+            "struct unrelated;",
+            "mod local { pub mod mem { pub fn drop(_: i32) {} } }\nfn run() { use crate::local as imp; imp::mem::drop(1) }",
+            "",
+            vec![
+                ("crate", "crate::local", internal),
+                ("crate", "crate::local::mem", internal),
+            ],
+        ),
+    ];
+
+    for (other_branch, root_items, user, expected) in cases {
+        // Arrange
+        let fixture = TempFixture::new("extern-crate-or-item");
+        fixture.write(
+            "src/main.rs",
+            &format!(
+                "#[cfg(unix)]\nextern crate core as imp;\n#[cfg(not(unix))]\n{other_branch}\n{root_items}\nmod user;\nfn main() {{}}\n"
+            ),
+        );
+        fixture.write("src/user.rs", user);
+
+        // Act
+        let report = completed_json(
+            &run_check_with(
+                &fixture,
+                "bin",
+                "json",
+                &["--analysis-profile", "source-union"],
+            ),
+            0,
+        );
+
+        // Assert
+        assert_eq!(
+            dependency_targets(&report),
+            expected,
+            "{other_branch} {root_items} {user}"
+        );
+    }
+}
+
+#[test]
 fn should_direct_import_through_a_reexported_module_keeps_its_target() {
     let cases = [
         (

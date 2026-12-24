@@ -138,6 +138,22 @@ test_maps:
         guarantees:
           - source-union-cfg-branches-observed
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_source_union_observes_both_an_extern_crate_and_an_item_of_one_name
+        partition: source-union-request-present
+        guarantees:
+          - source-union-cfg-branches-observed
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_root_extern_crate_names_be_usable_from_every_module
+        partition: compilation-profile-request
+        guarantees:
+          - dependency-edges-present
+          - dependency-target-scope-supported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_nested_extern_crate_names_stay_out_of_other_modules
+        partition: compilation-profile-request
+        guarantees:
+          - dependency-edges-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
         symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_paths_through_extern_crate_items_depend_on_the_external_crate
         partition: compilation-profile-request
         guarantees:

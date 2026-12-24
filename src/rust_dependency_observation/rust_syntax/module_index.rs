@@ -86,6 +86,7 @@ pub(crate) fn declared_item_names(file: &File, cfg_context: &CfgContext) -> BTre
 }
 
 /// Names declared in the type namespace, the only ones that can root a path of two or more segments.
+/// Names bound by `extern crate` have their own indexes.
 pub(crate) fn declared_type_names(file: &File, cfg_context: &CfgContext) -> BTreeSet<String> {
     file.items
         .iter()
@@ -93,7 +94,6 @@ pub(crate) fn declared_type_names(file: &File, cfg_context: &CfgContext) -> BTre
             matches!(
                 item,
                 Item::Enum(_)
-                    | Item::ExternCrate(_)
                     | Item::Mod(_)
                     | Item::Struct(_)
                     | Item::Trait(_)
@@ -271,6 +271,7 @@ pub(crate) fn local_macro_bindings(file: &File, cfg_context: &CfgContext) -> BTr
         .collect()
 }
 
+/// Names bound by `extern crate`, except those bound to this crate itself.
 pub(crate) fn declared_external_crate_aliases(
     file: &File,
     cfg_context: &CfgContext,
@@ -282,7 +283,7 @@ pub(crate) fn declared_external_crate_aliases(
                 return None;
             }
             match item {
-                Item::ExternCrate(item) => Some(
+                Item::ExternCrate(item) if item.ident != "self" => Some(
                     item.rename
                         .as_ref()
                         .map_or(&item.ident, |(_, rename)| rename)
