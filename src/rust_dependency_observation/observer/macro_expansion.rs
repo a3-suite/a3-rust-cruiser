@@ -10,12 +10,9 @@ use super::{ModuleRecord, ModuleVariant};
 use crate::rust_dependency_observation::{
     cfg_context::{CfgContext, CfgDecision},
     rust_syntax::{
-        SupportedItemMacroDefinition, declared_external_crate_aliases, declared_item_names,
-        declared_self_crate_aliases, declared_type_names, declared_value_names,
-        expand_supported_expression_macro, expand_supported_item_macro, glob_imports,
-        has_no_implicit_prelude, is_crate_visible, local_macro_bindings, public_glob_imports,
-        public_item_names, public_use_bindings, resolves_to_standard_thread_local,
-        supported_item_macro_definition, syn_path_segments, thread_local_declarations, use_aliases,
+        SupportedItemMacroDefinition, expand_supported_expression_macro,
+        expand_supported_item_macro, is_crate_visible, resolves_to_standard_thread_local,
+        supported_item_macro_definition, syn_path_segments, thread_local_declarations,
     },
 };
 
@@ -50,7 +47,7 @@ pub(super) fn expand_supported_item_macros(
             let items = std::mem::take(&mut variant.ast.items);
             variant.ast.items =
                 expand_module_items(module_id, variant, items, &registry, external_crates);
-            refresh_variant_indexes(variant, cfg_context);
+            variant.refresh_indexes(cfg_context);
         }
     }
 }
@@ -508,19 +505,4 @@ fn generated_item_name(item: &Item) -> Option<String> {
         Item::Fn(item) => Some(item.sig.ident.to_string()),
         _ => None,
     }
-}
-
-fn refresh_variant_indexes(variant: &mut ModuleVariant, cfg_context: &CfgContext) {
-    variant.declared_items = declared_item_names(&variant.ast, cfg_context);
-    variant.declared_type_items = declared_type_names(&variant.ast, cfg_context);
-    variant.declared_value_items = declared_value_names(&variant.ast, cfg_context);
-    variant.public_items = public_item_names(&variant.ast, cfg_context);
-    variant.public_use_bindings = public_use_bindings(&variant.ast, cfg_context);
-    variant.use_aliases = use_aliases(&variant.ast, cfg_context);
-    variant.glob_imports = glob_imports(&variant.ast, cfg_context);
-    variant.public_glob_imports = public_glob_imports(&variant.ast, cfg_context);
-    variant.local_macro_bindings = local_macro_bindings(&variant.ast, cfg_context);
-    variant.external_crate_aliases = declared_external_crate_aliases(&variant.ast, cfg_context);
-    variant.self_crate_aliases = declared_self_crate_aliases(&variant.ast, cfg_context);
-    variant.no_implicit_prelude = has_no_implicit_prelude(&variant.ast);
 }

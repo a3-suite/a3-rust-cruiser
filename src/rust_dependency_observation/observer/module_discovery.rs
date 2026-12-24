@@ -8,12 +8,7 @@ use syn::{File, Item};
 
 use super::super::{
     cfg_context::CfgDecision,
-    rust_syntax::{
-        declared_external_crate_aliases, declared_item_names, declared_self_crate_aliases,
-        declared_type_names, declared_value_names, glob_imports, has_no_implicit_prelude,
-        has_path_attribute, item_attributes, local_macro_bindings, public_glob_imports,
-        public_item_names, public_use_bindings, use_aliases,
-    },
+    rust_syntax::{has_path_attribute, item_attributes},
 };
 use super::{ModuleRecord, ModuleVariant, Observer};
 use crate::boundary_validation::{
@@ -45,23 +40,12 @@ impl Observer {
                 return Ok(());
             }
         };
-        let variant = ModuleVariant {
-            path: path.to_path_buf(),
-            module_directory: module_directory(path),
-            declared_items: declared_item_names(&ast, &self.cfg_context),
-            declared_type_items: declared_type_names(&ast, &self.cfg_context),
-            declared_value_items: declared_value_names(&ast, &self.cfg_context),
-            public_items: public_item_names(&ast, &self.cfg_context),
-            public_use_bindings: public_use_bindings(&ast, &self.cfg_context),
-            use_aliases: use_aliases(&ast, &self.cfg_context),
-            glob_imports: glob_imports(&ast, &self.cfg_context),
-            public_glob_imports: public_glob_imports(&ast, &self.cfg_context),
-            local_macro_bindings: local_macro_bindings(&ast, &self.cfg_context),
-            external_crate_aliases: declared_external_crate_aliases(&ast, &self.cfg_context),
-            self_crate_aliases: declared_self_crate_aliases(&ast, &self.cfg_context),
-            no_implicit_prelude: has_no_implicit_prelude(&ast),
+        let variant = ModuleVariant::new(
+            path.to_path_buf(),
+            module_directory(path),
             ast,
-        };
+            &self.cfg_context,
+        );
         let parent_path = variant.path.clone();
         let parent_module_directory = variant.module_directory.clone();
         let items = variant.ast.items.clone();
@@ -148,29 +132,12 @@ impl Observer {
                 };
                 let child_items = inline_file.items.clone();
                 let child_module_directory = parent_module_directory.join(module.ident.to_string());
-                let variant = ModuleVariant {
-                    path: parent_path.to_path_buf(),
-                    module_directory: child_module_directory.clone(),
-                    declared_items: declared_item_names(&inline_file, &self.cfg_context),
-                    declared_type_items: declared_type_names(&inline_file, &self.cfg_context),
-                    declared_value_items: declared_value_names(&inline_file, &self.cfg_context),
-                    public_items: public_item_names(&inline_file, &self.cfg_context),
-                    public_use_bindings: public_use_bindings(&inline_file, &self.cfg_context),
-                    use_aliases: use_aliases(&inline_file, &self.cfg_context),
-                    glob_imports: glob_imports(&inline_file, &self.cfg_context),
-                    public_glob_imports: public_glob_imports(&inline_file, &self.cfg_context),
-                    local_macro_bindings: local_macro_bindings(&inline_file, &self.cfg_context),
-                    external_crate_aliases: declared_external_crate_aliases(
-                        &inline_file,
-                        &self.cfg_context,
-                    ),
-                    self_crate_aliases: declared_self_crate_aliases(
-                        &inline_file,
-                        &self.cfg_context,
-                    ),
-                    no_implicit_prelude: has_no_implicit_prelude(&inline_file),
-                    ast: inline_file,
-                };
+                let variant = ModuleVariant::new(
+                    parent_path.to_path_buf(),
+                    child_module_directory.clone(),
+                    inline_file,
+                    &self.cfg_context,
+                );
                 if let Some(existing) = self.records.get_mut(&child_id) {
                     existing.variants.push(variant);
                 } else {
