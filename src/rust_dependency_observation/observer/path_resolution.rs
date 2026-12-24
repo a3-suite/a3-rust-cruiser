@@ -326,6 +326,15 @@ fn resolve_path_inner(
                     break;
                 }
                 let roots_more_segments = index + 1 < remainder.len();
+                if let Some(resolved) = resolve_extern_crate_item(
+                    resolver,
+                    context,
+                    &candidate,
+                    &remainder[index..],
+                    alias_depth,
+                ) {
+                    return resolved;
+                }
                 let declared_item = resolver.records.get(&candidate).is_some_and(|record| {
                     record.variants.iter().any(|variant| {
                         if roots_more_segments {
@@ -355,6 +364,50 @@ fn resolve_path_inner(
         .unwrap_or(&candidate)
         .to_owned();
     vec![(external, TargetScope::ExternalCrate)]
+}
+
+/// Resolves a path that continues from `module` through a name bound there by `extern crate`.
+fn resolve_extern_crate_item(
+    resolver: &PathResolver<'_>,
+    context: &PathResolutionContext<'_>,
+    module: &str,
+    path: &[String],
+    alias_depth: usize,
+) -> Option<Vec<(String, TargetScope)>> {
+    let (name, rest) = path.split_first()?;
+    let variants = &resolver.records.get(module)?.variants;
+    // A path that ends here may name a value declared under the same name instead.
+    if rest.is_empty()
+        && variants
+            .iter()
+            .any(|variant| variant.declared_value_items.contains(name))
+    {
+        return None;
+    }
+    let mut resolved = if variants
+        .iter()
+        .any(|variant| variant.self_crate_aliases.contains(name))
+    {
+        let mut crate_path = vec!["crate".to_owned()];
+        crate_path.extend_from_slice(rest);
+        resolve_path_inner(resolver, context, &crate_path, false, alias_depth + 1)
+    } else if variants
+        .iter()
+        .any(|variant| variant.external_crate_aliases.contains(name))
+    {
+        vec![(name.clone(), TargetScope::ExternalCrate)]
+    } else {
+        return None;
+    };
+    // Another cfg branch may bind the name with `use`, which is observed as this module's item.
+    let may_name_internal_item = variants
+        .iter()
+        .any(|variant| variant.use_aliases.contains_key(name));
+    // The crate root adds the name to the extern prelude, so only another module is depended on.
+    if module != "crate" || may_name_internal_item {
+        resolved.push((module.to_owned(), TargetScope::InternalModule));
+    }
+    Some(resolved)
 }
 
 #[derive(Clone, Copy, PartialEq)]

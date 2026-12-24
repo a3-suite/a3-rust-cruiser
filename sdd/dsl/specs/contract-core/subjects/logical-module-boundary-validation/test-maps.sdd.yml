@@ -121,6 +121,29 @@ test_maps:
           - dependency-kind-supported
           - dependency-target-scope-supported
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_child_modules_of_a_crate_root_are_read_beside_it
+        partition: compilation-profile-request
+        guarantees:
+          - logical-modules-present
+          - dependency-edges-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_child_modules_of_a_module_named_like_a_crate_root_are_read_below_it
+        partition: compilation-profile-request
+        guarantees:
+          - logical-modules-present
+          - dependency-edges-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_source_union_observes_both_an_extern_crate_and_a_use_of_one_name
+        partition: source-union-request-present
+        guarantees:
+          - source-union-cfg-branches-observed
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_paths_through_extern_crate_items_depend_on_the_external_crate
+        partition: compilation-profile-request
+        guarantees:
+          - dependency-edges-present
+          - dependency-target-scope-supported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
         symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_declared_item_kinds_support_complete_path_resolution
         partition: compilation-profile-request
         guarantees:

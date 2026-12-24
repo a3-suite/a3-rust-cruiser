@@ -42,7 +42,7 @@ impl Observer {
         };
         let variant = ModuleVariant::new(
             path.to_path_buf(),
-            module_directory(path),
+            module_directory(path, id == "crate"),
             ast,
             &self.cfg_context,
         );
@@ -193,10 +193,9 @@ fn module_file_candidates(directory: &Path, name: &str) -> (PathBuf, PathBuf) {
     )
 }
 
-fn module_directory(file: &Path) -> PathBuf {
+fn module_directory(file: &Path, is_crate_root: bool) -> PathBuf {
     let parent = file.parent().unwrap_or_else(|| Path::new("."));
-    let stem = file.file_stem().and_then(|stem| stem.to_str());
-    if matches!(stem, Some("mod" | "main" | "lib")) {
+    if is_crate_root || file.file_name().is_some_and(|name| name == "mod.rs") {
         parent.to_path_buf()
     } else {
         parent.join(file.file_stem().unwrap_or_default())

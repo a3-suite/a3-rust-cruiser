@@ -269,7 +269,7 @@ fn should_to_patterns_match_external_crates_by_their_source_name() {
     );
     fixture.write(
         "src/main.rs",
-        "extern crate std as runtime_std;\nuse re_named::Value;\nuse core as aliased;\nfn main() { runtime_std::process::exit(0); }\n",
+        "extern crate std as runtime_std;\nuse re_named::Value;\nuse core as aliased;\nfn main() { crate::runtime_std::process::exit(0); }\n",
     );
     let rules: String = [
         ("literal-extern-alias", "runtime_std"),

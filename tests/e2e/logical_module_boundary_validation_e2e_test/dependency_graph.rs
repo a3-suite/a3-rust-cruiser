@@ -1716,6 +1716,175 @@ fn should_reexport_alias_of_an_uncertain_namespace_keeps_its_target() {
 }
 
 #[test]
+fn should_child_modules_of_a_crate_root_are_read_beside_it() {
+    // Arrange
+    let fixture = TempFixture::new("crate-root-children");
+    fixture.write_manifest("[lib]\npath = \"src/entry.rs\"\n");
+    for root in ["src/entry", "src/bin/tool", "examples/demo"] {
+        fixture.write(&format!("{root}.rs"), "mod helper;\nfn main() {}\n");
+        let directory = root.rsplit_once('/').expect("root directory").0;
+        fixture.write(&format!("{directory}/helper.rs"), "use std::fmt;\n");
+        // rustc never reads this one, although its place fits a file that is not a crate root.
+        fixture.write(&format!("{root}/helper.rs"), "use core::fmt;\n");
+    }
+
+    for target in ["lib", "bin:tool", "example:demo"] {
+        // Act
+        let report = completed_json(&run_check_with(&fixture, target, "json", &[]), 0);
+
+        // Assert
+        assert_eq!(
+            dependency_targets(&report),
+            [("crate::helper", "std", "external-crate")]
+        );
+    }
+}
+
+#[test]
+fn should_child_modules_of_a_module_named_like_a_crate_root_are_read_below_it() {
+    // Arrange
+    let fixture = TempFixture::new("module-named-main");
+    fixture.write("src/main.rs", "mod outer;\nfn main() {}\n");
+    fixture.write("src/outer/mod.rs", "mod main;\nmod lib;\n");
+    for name in ["main", "lib"] {
+        fixture.write(&format!("src/outer/{name}.rs"), "mod deep;\n");
+        fixture.write(&format!("src/outer/{name}/deep.rs"), "use std::fmt;\n");
+    }
+    fixture.write("src/outer/deep.rs", "use core::fmt;\n");
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert_eq!(
+        dependency_targets(&report),
+        [
+            ("crate::outer::lib::deep", "std", "external-crate"),
+            ("crate::outer::main::deep", "std", "external-crate"),
+        ]
+    );
+}
+
+#[test]
+fn should_paths_through_extern_crate_items_depend_on_the_external_crate() {
+    let internal = "internal-module";
+    let external = "external-crate";
+    let cases = [
+        (
+            "",
+            "use crate::runtime_std::process;",
+            vec![("crate::user", "runtime_std", external)],
+        ),
+        (
+            "",
+            "use crate::runtime_std;",
+            vec![("crate::user", "runtime_std", external)],
+        ),
+        (
+            "",
+            "fn run() { super::runtime_std::process::exit(0) }",
+            vec![("crate::user", "runtime_std", external)],
+        ),
+        (
+            "fn run() { crate::runtime_std::process::exit(0) }",
+            "",
+            vec![("crate", "runtime_std", external)],
+        ),
+        (
+            "",
+            "extern crate core as inner;\nfn run() { self::inner::mem::drop(1) }",
+            vec![("crate::user", "inner", external)],
+        ),
+        (
+            "mod facade { pub extern crate core as inner; }",
+            "fn run() { crate::facade::inner::mem::drop(1) }",
+            vec![
+                ("crate::user", "crate::facade", internal),
+                ("crate::user", "inner", external),
+            ],
+        ),
+        (
+            "extern crate self as me;\nmod api { pub struct Thing; }",
+            "fn run(_: crate::me::api::Thing) {}",
+            vec![("crate::user", "crate::api", internal)],
+        ),
+        (
+            "fn runtime_std() {}",
+            "fn run() { crate::runtime_std() }",
+            vec![("crate::user", "crate", internal)],
+        ),
+        (
+            "mod facade { pub extern crate self as me; }\nmod api { pub struct Thing; }",
+            "fn run(_: crate::facade::me::api::Thing) {}",
+            vec![
+                ("crate::user", "crate::api", internal),
+                ("crate::user", "crate::facade", internal),
+            ],
+        ),
+        (
+            "mod facade { pub extern crate self as me; pub fn me() {} }",
+            "fn run() { crate::facade::me() }",
+            vec![("crate::user", "crate::facade", internal)],
+        ),
+        (
+            "struct Item;",
+            "fn run(_: crate::Item) {}",
+            vec![("crate::user", "crate", internal)],
+        ),
+    ];
+
+    for (root_items, user, expected) in cases {
+        // Arrange
+        let fixture = TempFixture::new("extern-crate-items");
+        fixture.write(
+            "src/main.rs",
+            &format!("extern crate std as runtime_std;\nmod user;\n{root_items}\nfn main() {{}}\n"),
+        );
+        fixture.write("src/user.rs", user);
+
+        // Act
+        let report = completed_json(&run_check(&fixture, "json"), 0);
+
+        // Assert
+        assert_eq!(dependency_targets(&report), expected, "{root_items} {user}");
+        assert_eq!(report["analysis_issues"], serde_json::json!([]));
+    }
+}
+
+#[test]
+fn should_source_union_observes_both_an_extern_crate_and_a_use_of_one_name() {
+    // Arrange
+    let fixture = TempFixture::new("extern-crate-or-use");
+    fixture.write(
+        "src/main.rs",
+        "#[cfg(unix)]\nextern crate std as imp;\n#[cfg(not(unix))]\nuse crate::local as imp;\nmod local;\nmod user;\nfn main() {}\n",
+    );
+    fixture.write("src/local.rs", "pub mod fmt { pub struct Error; }\n");
+    fixture.write("src/user.rs", "fn run(_: crate::imp::fmt::Error) {}\n");
+
+    // Act
+    let report = completed_json(
+        &run_check_with(
+            &fixture,
+            "bin",
+            "json",
+            &["--analysis-profile", "source-union"],
+        ),
+        0,
+    );
+
+    // Assert
+    assert_eq!(
+        dependency_targets(&report),
+        [
+            ("crate", "crate::local", "internal-module"),
+            ("crate::user", "crate", "internal-module"),
+            ("crate::user", "imp", "external-crate"),
+        ]
+    );
+}
+
+#[test]
 fn should_direct_import_through_a_reexported_module_keeps_its_target() {
     let cases = [
         (

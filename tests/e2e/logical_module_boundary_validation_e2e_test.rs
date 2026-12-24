@@ -503,6 +503,18 @@ fn dependency_exists(report: &Value, source: &str, target: &str, kind: &str, sco
     })
 }
 
+fn dependency_targets(report: &Value) -> Vec<(&str, &str, &str)> {
+    report["dependencies"]
+        .as_array()
+        .expect("dependencies array")
+        .iter()
+        .map(|item| {
+            let field = |name: &str| item[name].as_str().expect("dependency field");
+            (field("source"), field("target"), field("target_scope"))
+        })
+        .collect()
+}
+
 fn dependency_target_exists(report: &Value, source: &str, target: &str) -> bool {
     report["dependencies"].as_array().is_some_and(|items| {
         items
