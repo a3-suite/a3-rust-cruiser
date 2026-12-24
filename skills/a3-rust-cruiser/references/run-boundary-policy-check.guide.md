@@ -9,7 +9,6 @@
 
 - 共通判定ガイドの前提条件を満たすこと。
 - 対象プロジェクトが所有するBoundaryPolicyのパスを確認できること。ない場合、作成の依頼も受けていればreferences/create-boundary-policy.guide.mdへ進む。検証だけの依頼では入力不足として停止する。
-- project root、Cargo package、compilation target、target tripleを対象プロジェクトとRust toolchainから確認できること。
 
 ## 入力選択
 
@@ -23,11 +22,10 @@
 3. 既定の`compilation` profileで、機械判定が必要な場合はJSONを選び、次のコマンドを実行する。
 
    ```shell
-   a3-rust-cruiser check <project-root> --policy <boundary-policy-path> --package <package> --target <target-kind>:<target-name> --target-triple <target-triple> --format json
+   a3-rust-cruiser check <project-root> --policy <boundary-policy-path> --package <package> --target <target> --target-triple <target-triple> --format json
    ```
 
-4. 対象プロジェクトがfeature、cfg、解析範囲を明示している場合だけ、対応する`--feature`、`--no-default-features`、`--cfg`、`--include`、`--exclude`を追加する。`default` featureは、`--no-default-features`を指定しない限り有効になる。
-5. 複数のpackageまたはtargetが対象なら、解析コンテキストごとに独立して実行する。
+   `<target>`の形、feature・cfg・解析範囲の追加指定、複数のpackageまたはtargetの扱いは、共通判定ガイドの「解析コンテキストの指定」に従う。
 
 ## YAML入力の確認
 

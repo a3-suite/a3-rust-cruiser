@@ -2,13 +2,19 @@
 
 ## 目的
 
-- 入力経路別のガイドで実行した論理モジュール境界検証の結果を判定する。
+- 入力経路に共通する前提条件と解析コンテキストの指定を定め、入力経路別のガイドで実行した論理モジュール境界検証の結果を判定する。
 - 適合、違反、解析不能、実行エラーを混同せずに判定する。
 
 ## 前提条件
 
-- YAML BoundaryPolicyまたはresolved-implementation-attributionの入力経路別ガイドに従い、入力と解析コンテキストを確定済みであること。
+- project root、Cargo package、compilation target、target tripleを対象プロジェクトとRust toolchainから確認できること。
 - `a3-rust-cruiser` コマンドが利用できること。利用できない場合はセットアップを自動実行せず、不足を報告する。
+
+## 解析コンテキストの指定
+
+- `--target` には、`lib`、`bin:<name>`、`example:<name>`、`test:<name>`、`bench:<name>` のいずれかを指定する。`lib` には名前を付けない。
+- 対象プロジェクトがfeature、cfg、解析範囲を明示している場合だけ、対応する`--feature`、`--no-default-features`、`--cfg`、`--include`、`--exclude`を追加する。`default` featureは、`--no-default-features`を指定しない限り有効になる。
+- 複数のpackageまたはtargetが対象なら、解析コンテキストごとに独立して実行する。
 
 ## 判定基準
 
@@ -71,6 +77,6 @@ JSONレポートが大きく、全文を出力として扱うと切り詰めら�
 - `source-union` profile は、対象プロジェクトが非コンパイル経路を含むソース集合の解析を明示的に求める場合だけ使用する。
 - `--policy`と`--resolved-implementation-attribution`は相互排他とする。
 - `--exclude` によって消えた依存は検証対象外であり、依存が存在しないことの証拠にはならない。
-- `unmatched_patterns` があれば、誤記か、この解析コンテキストにないモジュールや外部 crate を指す意図した記述かを確認して報告する。`**::serde` のような `to` は、外部依存に一致していても、内部モジュールに一致しなければ出る。先頭が `crate`、`*`、`**` でない `to` は、誤記でも出ない。`--include` の誤記では、解析対象が空のまま `conformant` になり得る。
+- `unmatched_patterns` があれば、誤記か、意図した記述かを確認して報告する。policy の pattern の読み方は、references/create-boundary-policy.guide.md の「完了確認」に従う。`--include` の誤記では、解析対象が空のまま `conformant` になり得る。
 - `circular` の違反の `source`、`target`、`evidence` は、`cycle_path` の先頭の依存を指す。経路のほかの依存の位置は、`dependencies` から依存元と依存先の組で探し、ruleが `dependency_kinds` を指定していれば種別も合わせる。違反の件数は循環の総数ではなく、直した後に別の循環が報告されることがある。
 - 空の `violations` だけを見て適合と判断せず、必ず `decision` と `analysis_issues` を確認する。
