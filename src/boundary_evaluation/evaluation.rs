@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use super::model::{
     AnalysisContext, AnalysisIssue, AnalysisObservationOutcome, BoundaryPolicy, BoundaryRule,
@@ -44,14 +44,8 @@ pub fn evaluate(
         .iter()
         .filter(|rule| rule.kind == RuleKind::Circular)
     {
-        for cycle in find_cycles(graph, rule) {
-            if let Some(edge) = graph.dependencies.iter().find(|dependency| {
-                dependency.source == cycle[0]
-                    && dependency.target == cycle[1]
-                    && matches_kind(rule, dependency.kind)
-            }) {
-                violations.push(violation(rule, edge, ViolationKind::Circular, Some(cycle)));
-            }
+        for (edge, cycle) in circular_rule_cycles(graph, rule) {
+            violations.push(violation(rule, edge, ViolationKind::Circular, Some(cycle)));
         }
     }
 
@@ -269,60 +263,95 @@ fn matches_kind(rule: &BoundaryRule, kind: DependencyKind) -> bool {
     rule.dependency_kinds.is_empty() || rule.dependency_kinds.contains(&kind)
 }
 
-fn find_cycles(graph: &ObservedDependencyGraph, rule: &BoundaryRule) -> Vec<Vec<String>> {
-    let nodes: BTreeSet<String> = graph
+fn circular_rule_cycles<'a>(
+    graph: &'a ObservedDependencyGraph,
+    rule: &BoundaryRule,
+) -> Vec<(&'a Dependency, Vec<String>)> {
+    let nodes: BTreeSet<&str> = graph
         .modules
         .iter()
-        .filter(|module| matches_any(&rule.modules, &module.id))
-        .map(|module| module.id.clone())
+        .map(|module| module.id.as_str())
+        .filter(|id| matches_any(&rule.modules, id))
         .collect();
-    let mut edges: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for dependency in graph.dependencies.iter().filter(|dependency| {
-        nodes.contains(&dependency.source)
-            && nodes.contains(&dependency.target)
+    let edges = dependency_edges(graph.dependencies.iter().filter(|dependency| {
+        nodes.contains(dependency.source.as_str())
+            && nodes.contains(dependency.target.as_str())
             && matches_kind(rule, dependency.kind)
-    }) {
-        edges
-            .entry(dependency.source.clone())
-            .or_default()
-            .push(dependency.target.clone());
-    }
-    for targets in edges.values_mut() {
-        targets.sort();
-        targets.dedup();
-    }
-
-    let mut cycles = Vec::new();
-    for start in &nodes {
-        let mut path = vec![start.clone()];
-        collect_cycles(start, start, &edges, &mut path, &mut cycles);
-    }
-    cycles.sort();
-    cycles.dedup();
-    cycles
+    }));
+    shortest_cycles(&edges, |source, target| source != target)
 }
 
-fn collect_cycles(
-    start: &str,
-    current: &str,
-    edges: &BTreeMap<String, Vec<String>>,
-    path: &mut Vec<String>,
-    cycles: &mut Vec<Vec<String>>,
-) {
-    for target in edges.get(current).into_iter().flatten() {
-        if target == start && path.len() > 1 {
-            cycles.push(canonical_cycle(path.clone()));
-        } else if !path.contains(target) && path.len() < edges.len() + 1 {
-            path.push(target.clone());
-            collect_cycles(start, target, edges, path, cycles);
-            path.pop();
+/// The first observed dependency of each source and target module.
+pub(super) type DependencyEdges<'a> = BTreeMap<&'a str, BTreeMap<&'a str, &'a Dependency>>;
+
+pub(super) fn dependency_edges<'a>(
+    dependencies: impl Iterator<Item = &'a Dependency>,
+) -> DependencyEdges<'a> {
+    let mut edges = DependencyEdges::new();
+    for dependency in dependencies {
+        edges
+            .entry(&dependency.source)
+            .or_default()
+            .entry(&dependency.target)
+            .or_insert(dependency);
+    }
+    edges
+}
+
+/// Finds, for each edge that `is_reported` selects and that closes a cycle, the shortest such
+/// cycle, paired with the first edge of its canonical path. Enumerating every simple cycle would
+/// grow exponentially with the number of modules that depend on each other.
+pub(super) fn shortest_cycles<'a>(
+    edges: &DependencyEdges<'a>,
+    is_reported: impl Fn(&str, &str) -> bool,
+) -> Vec<(&'a Dependency, Vec<String>)> {
+    let mut cycles = BTreeSet::new();
+    for (&source, targets) in edges {
+        for &target in targets.keys() {
+            if is_reported(source, target)
+                && let Some(path) = shortest_path(edges, target, source)
+            {
+                cycles.insert(canonical_cycle(path));
+            }
         }
     }
+    cycles
+        .into_iter()
+        .map(|cycle| (edges[cycle[0].as_str()][cycle[1].as_str()], cycle))
+        .collect()
+}
+
+fn shortest_path<'a>(
+    edges: &DependencyEdges<'a>,
+    from: &'a str,
+    to: &'a str,
+) -> Option<Vec<String>> {
+    let mut previous = BTreeMap::from([(from, from)]);
+    let mut queue = VecDeque::from([from]);
+    while let Some(current) = queue.pop_front() {
+        if current == to {
+            let mut path = vec![to.to_owned()];
+            let mut node = to;
+            while node != from {
+                node = previous[node];
+                path.push(node.to_owned());
+            }
+            path.reverse();
+            return Some(path);
+        }
+        for &next in edges.get(current).into_iter().flat_map(BTreeMap::keys) {
+            if !previous.contains_key(next) {
+                previous.insert(next, current);
+                queue.push_back(next);
+            }
+        }
+    }
+    None
 }
 
 /// Closes a path of distinct modules into a cycle that starts at the smallest one, so that every
 /// rotation of the cycle reads the same.
-pub(super) fn canonical_cycle(mut path: Vec<String>) -> Vec<String> {
+fn canonical_cycle(mut path: Vec<String>) -> Vec<String> {
     let smallest = (0..path.len())
         .min_by_key(|&index| &path[index])
         .unwrap_or(0);

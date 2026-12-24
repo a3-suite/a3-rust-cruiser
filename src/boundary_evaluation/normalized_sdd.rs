@@ -1,9 +1,9 @@
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
 
-use super::evaluation::canonical_cycle;
+use super::evaluation::{dependency_edges, shortest_cycles};
 use super::model::{
-    AnalysisIssue, AnalysisObservationOutcome, BoundaryRule, BoundaryViolation, Dependency,
-    LogicalModule, NormalizedSddCoverage, NormalizedSddPolicy, ObservedDependencyGraph, RuleKind,
+    AnalysisIssue, AnalysisObservationOutcome, BoundaryRule, BoundaryViolation, LogicalModule,
+    NormalizedSddCoverage, NormalizedSddPolicy, ObservedDependencyGraph, RuleKind,
     ScopedComponentAttribution, Severity, TargetScope, UnresolvedModuleAttribution, ViolationKind,
 };
 
@@ -153,8 +153,7 @@ pub fn assess_normalized_sdd(
 pub const NORMALIZED_CYCLE_RULE_ID: &str = "sdd-v2-circular";
 
 /// Reports, for each dependency crossing a component boundary that closes a module cycle,
-/// the shortest such cycle. Enumerating every simple cycle would grow exponentially with the
-/// back edges that modules of one component are free to have.
+/// the shortest such cycle.
 pub fn component_cycle_violations(
     graph: &ObservedDependencyGraph,
     model: &NormalizedSddPolicy,
@@ -170,75 +169,27 @@ pub fn component_cycle_violations(
             ))
         })
         .collect::<BTreeMap<_, _>>();
-    let mut edges: BTreeMap<&str, BTreeMap<&str, &Dependency>> = BTreeMap::new();
-    for dependency in &graph.dependencies {
-        let (source, target) = (dependency.source.as_str(), dependency.target.as_str());
-        if dependency.target_scope == TargetScope::InternalModule
-            && components.contains_key(source)
-            && components.contains_key(target)
-        {
-            edges
-                .entry(source)
-                .or_default()
-                .entry(target)
-                .or_insert(dependency);
-        }
-    }
+    let edges = dependency_edges(graph.dependencies.iter().filter(|dependency| {
+        dependency.target_scope == TargetScope::InternalModule
+            && components.contains_key(dependency.source.as_str())
+            && components.contains_key(dependency.target.as_str())
+    }));
 
-    let mut cycles = BTreeSet::new();
-    for (&source, targets) in &edges {
-        for &target in targets.keys() {
-            if components[source] != components[target]
-                && let Some(path) = shortest_path(&edges, target, source)
-            {
-                cycles.insert(canonical_cycle(path));
-            }
-        }
-    }
-    cycles
-        .into_iter()
-        .map(|cycle| {
-            let edge = edges[cycle[0].as_str()][cycle[1].as_str()];
-            BoundaryViolation {
-                kind: ViolationKind::Circular,
-                rule_id: NORMALIZED_CYCLE_RULE_ID.to_owned(),
-                severity: Severity::Error,
-                source: edge.source.clone(),
-                target: edge.target.clone(),
-                dependency_kind: edge.kind,
-                evidence: edge.evidence.clone(),
-                cycle_path: Some(cycle),
-            }
-        })
-        .collect()
-}
-
-fn shortest_path<'a>(
-    edges: &BTreeMap<&'a str, BTreeMap<&'a str, &Dependency>>,
-    from: &'a str,
-    to: &'a str,
-) -> Option<Vec<String>> {
-    let mut previous = BTreeMap::from([(from, from)]);
-    let mut queue = VecDeque::from([from]);
-    while let Some(current) = queue.pop_front() {
-        if current == to {
-            let mut path = vec![to.to_owned()];
-            let mut node = to;
-            while node != from {
-                node = previous[node];
-                path.push(node.to_owned());
-            }
-            path.reverse();
-            return Some(path);
-        }
-        for &next in edges.get(current).into_iter().flat_map(BTreeMap::keys) {
-            if !previous.contains_key(next) {
-                previous.insert(next, current);
-                queue.push_back(next);
-            }
-        }
-    }
-    None
+    shortest_cycles(&edges, |source, target| {
+        components[source] != components[target]
+    })
+    .into_iter()
+    .map(|(edge, cycle)| BoundaryViolation {
+        kind: ViolationKind::Circular,
+        rule_id: NORMALIZED_CYCLE_RULE_ID.to_owned(),
+        severity: Severity::Error,
+        source: edge.source.clone(),
+        target: edge.target.clone(),
+        dependency_kind: edge.kind,
+        evidence: edge.evidence.clone(),
+        cycle_path: Some(cycle),
+    })
+    .collect()
 }
 
 fn resolve_module_attribution(

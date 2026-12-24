@@ -142,7 +142,7 @@ contracts:
         boundary: boundary.cli-result
         statement: 解決済みの帰属で許可されない依存辺がある場合、結果の decision が non-conformant である。
   - id: contract.logical-module-boundary.policy-evaluation
-    summary: 有効なBoundaryPolicyのforbiddenとallowedはfrom、toのpattern集合、circularはmodulesのpattern集合を使う。 patternはLogicalModule IDの::区切りsegmentへ一致し、toのpatternは外部crateへの依存では依存先の名前へも同じ規則で一致し、*は1 segment、**は0以上のsegment、その他の文字はliteralとして扱う。 dependency_kinds省略時は全DependencyKindへ一致する。 同じ依存に一致するforbidden ruleはすべて違反を生成し、適用可能なallowed rule群は許可先の和集合として評価する。 forbiddenはallowedより優先し、circularは両者から独立して評価して、先に一致したruleだけで結果を隠さない。
+    summary: 有効なBoundaryPolicyのforbiddenとallowedはfrom、toのpattern集合、circularはmodulesのpattern集合を使う。 patternはLogicalModule IDの::区切りsegmentへ一致し、toのpatternは外部crateへの依存では依存先の名前へも同じ規則で一致し、*は1 segment、**は0以上のsegment、その他の文字はliteralとして扱う。 dependency_kinds省略時は全DependencyKindへ一致する。 同じ依存に一致するforbidden ruleはすべて違反を生成し、適用可能なallowed rule群は許可先の和集合として評価する。 forbiddenはallowedより優先し、circularは両者から独立して評価して、先に一致したruleだけで結果を隠さない。 circularは、循環に含まれる依存をすべて違反の経路に示すが、単純な循環のすべてを列挙するとは限らない。
     input_kind:
       kind: operation
       name: check
@@ -187,7 +187,7 @@ contracts:
         statement: 結果の violations の各違反の evidence.column が、依存を観測した1始まりの Unicode scalar value 列番号を示す。
       - id: circular-violation-cycle-path-present
         boundary: boundary.cli-result
-        statement: circular の違反が、先頭と末尾が同じ LogicalModule ID となる cycle_path を持つ。
+        statement: circular の違反が、先頭と末尾が同じ LogicalModule ID となる cycle_path を持ち、その違反の source と target が cycle_path の先頭の2つである。
       - id: forbidden-matches-reported
         boundary: boundary.cli-result
         statement: forbidden rule に一致する依存ごとに、一致した各 forbidden rule の rule_id を持つ kind forbidden の違反が violations にある。
@@ -203,6 +203,9 @@ contracts:
       - id: circular-cycle-reported
         boundary: boundary.cli-result
         statement: circular rule の対象 module の間で、その rule が適用される種別の依存が循環する場合、その依存を allowed rule が許可していても、その rule_id を持つ kind circular の違反が violations にある。
+      - id: circular-dependency-shown-in-cycle-path
+        boundary: boundary.cli-result
+        statement: circular rule の対象 module の間で、その rule が適用される種別の依存が循環に含まれる場合、その依存元と依存先が、その rule_id を持つ kind circular のいずれかの違反の cycle_path に、この順で隣り合って現れる。
       - id: pattern-literal-segment-matches-exactly
         boundary: boundary.cli-result
         statement: rule の from、to、modules の pattern の `*` でも `**` でもない segment は、LogicalModule ID の同一の segment にだけ一致する。

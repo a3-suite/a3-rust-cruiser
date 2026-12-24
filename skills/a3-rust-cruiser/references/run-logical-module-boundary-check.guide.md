@@ -37,7 +37,7 @@ JSONレポートが大きく、全文を出力として扱うと切り詰めら�
 | --- | --- | --- |
 | コマンド未検出、version不一致、platform非対応、checksum・PATH・install directoryエラー | 製品READMEの導入手順、実行ファイルのversion・実体・PATH | セットアップまたは実行環境。policy入力は変更しない |
 | 終了コード `3`、policy入力の欠落・形式不正・引数不正 | 指定した入力パス、YAML boundary policy、resolved-implementation-attribution、package/target指定、`--feature`の名前（packageにない名前は受理されない） | 入力定義または実行指定。正しい入力をツールが拒否する場合だけツールの入力検証を修正候補にする |
-| `non-conformant` と `violations` | 違反のrule ID、依存元・依存先、証拠位置、policyのfrom/to、解決済み帰属 | 依存方向が意図に反するなら対象ソースまたはpolicyを修正し、ruleやowner出力が意図と違うなら各入力のownerを調査する |
+| `non-conformant` と `violations` | 違反のrule ID、依存元・依存先、証拠位置、`circular`の`cycle_path`、policyのfrom/to・modules、解決済み帰属 | 依存方向が意図に反するなら対象ソースまたはpolicyを修正し、ruleやowner出力が意図と違うなら各入力のownerを調査する |
 | `indeterminate` と `analysis.unsupported-analysis-context` | target triple、Cargo feature、rustc cfg、target dependency、`analysis_issues`のaffected scope | 実行コンテキストが不足していれば呼び出し側の指定を修正し、指定済みの有効条件をツールが評価できないならツールの解析境界を修正候補にする |
 | `indeterminate` と unsupported macro/name/syntax issue | issue code、reason、affected scope、evidence、`policy_impact`、対象ソースの構文 | 依存を生じないことが契約上証明できる構文ならツールの分類不足を修正候補にし、依存先を変え得る未対応構文は適合へ読み替えず対象ソースまたは解析境界を見直す |
 | `indeterminate` と `analysis.normalized-attribution-unresolved` | `normalized_sdd_coverage`の`unresolved_modules`にあるreasonと観測ファイル、resolved-implementation-attributionの帰属 | 帰属の不足・競合はowner側で解消して再生成し、入力ファイルは編集しない。reasonがソースの未観測を示す場合は対象ソースと実行指定を確認し、どちらも正しければツールを修正候補にする |
@@ -60,7 +60,7 @@ JSONレポートが大きく、全文を出力として扱うと切り詰めら�
 
 - 実行した解析コンテキストを package、target、target triple、analysis profile とともに示す。
 - 使用したpolicy入力をYAMLまたはresolved-implementation-attributionとして示す。resolved-implementation-attribution入力ではowner生成済み一時出力のパスとcoverage結果を示す。
-- `non-conformant` では rule ID、依存元、依存先、根拠位置を示す。
+- `non-conformant` では rule ID、依存元、依存先、根拠位置を示す。`circular` では `cycle_path` も示す。
 - `indeterminate` と、`analysis_issues` が残る `non-conformant` では、analysis issue code、理由、影響範囲を示す。
 - 問題やエラーがある場合は、原因分類、調査先、修正対象、再検証方法を示す。
 - 検証全体の結論を示す。対象としたすべての解析コンテキストが `conformant` の場合だけ、検証完了と報告する。
@@ -72,4 +72,5 @@ JSONレポートが大きく、全文を出力として扱うと切り詰めら�
 - `--policy`と`--resolved-implementation-attribution`は相互排他とする。
 - `--exclude` によって消えた依存は検証対象外であり、依存が存在しないことの証拠にはならない。
 - `unmatched_patterns` があれば、誤記か、この解析コンテキストにないモジュールや外部 crate を指す意図した記述かを確認して報告する。`**::serde` のような `to` は、外部依存に一致していても、内部モジュールに一致しなければ出る。先頭が `crate`、`*`、`**` でない `to` は、誤記でも出ない。`--include` の誤記では、解析対象が空のまま `conformant` になり得る。
+- `circular` の違反の `source`、`target`、`evidence` は、`cycle_path` の先頭の依存を指す。経路のほかの依存の位置は、`dependencies` から依存元と依存先の組で探し、ruleが `dependency_kinds` を指定していれば種別も合わせる。違反の件数は循環の総数ではなく、直した後に別の循環が報告されることがある。
 - 空の `violations` だけを見て適合と判断せず、必ず `decision` と `analysis_issues` を確認する。

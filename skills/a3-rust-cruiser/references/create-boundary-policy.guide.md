@@ -44,6 +44,7 @@ rules:
   - 外部crateへの依存も評価対象になる。許可する外部crateは、`std`のようなcrate名で`to`に含める。`Cargo.toml`の依存の改名か`extern crate ... as`で別名を付けたcrateは別名で、`use ... as`で別名を付けたcrateは元のcrate名で指定する。いずれも`-`は`_`に置き換える。
 - `forbidden`: `from`から`to`への依存を禁止する。`allowed`にも一致する場合は`forbidden`を優先する。
 - `circular`: `modules`に一致するモジュール間の循環依存を禁止する。
+  - 循環に含まれる依存元と依存先の組ごとに最短の循環を1つ選び、選んだ循環の重複を除いて報告する。すべての循環を列挙するわけではないため、報告された循環を直した後に再実行し、残りがないか確認する。
 - `id`: ポリシー内で重複しない小文字kebab-caseを指定する。
 - `allowed`と`forbidden`には空でない`from`と`to`を指定し、`modules`は指定しない。`circular`には空でない`modules`を指定し、`from`と`to`は指定しない。
 - `severity`: `error`または`warning`を指定する。どちらも違反があれば`non-conformant`になり、severityはレポート上の分類に使われる。

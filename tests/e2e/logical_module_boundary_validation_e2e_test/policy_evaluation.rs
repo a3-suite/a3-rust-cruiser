@@ -145,6 +145,115 @@ fn should_circular_rule_is_independent_from_allowed_rules() {
     );
 }
 
+/// Lists the cycle paths of one rule, after checking that each violation points at the first
+/// dependency of its path.
+fn cycle_paths(report: &serde_json::Value, rule_id: &str) -> BTreeSet<String> {
+    let violations = report["violations"].as_array().expect("violations array");
+    let of_rule = violations.iter().filter(|v| v["rule_id"] == rule_id);
+    let paths = of_rule
+        .map(|violation| {
+            let path = violation["cycle_path"].as_array().expect("cycle path");
+            assert_eq!(violation["kind"], "circular");
+            assert_eq!(violation["source"], path[0]);
+            assert_eq!(violation["target"], path[1]);
+            let names = path.iter().map(|id| id.as_str().expect("module id"));
+            names
+                .map(|id| id.trim_start_matches("crate::"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect::<Vec<_>>();
+    let unique = paths.iter().cloned().collect::<BTreeSet<_>>();
+    assert_eq!(unique.len(), paths.len(), "{paths:?}");
+    unique
+}
+
+#[test]
+fn should_circular_rule_reports_the_shortest_cycle_of_each_dependency() {
+    // Arrange
+    let fixture = TempFixture::new("shortest-circular");
+    fixture.write(
+        "src/main.rs",
+        "mod a;\nmod b;\nmod c;\nmod d;\nfn main() {}\n",
+    );
+    fixture.write("src/a.rs", "use crate::b::B;\npub struct A;\n");
+    fixture.write(
+        "src/b.rs",
+        "use crate::c::C;\nuse crate::d::D;\npub struct B;\npub fn run() {}\n",
+    );
+    fixture.write(
+        "src/c.rs",
+        "use crate::a::A;\nuse crate::d::D;\npub struct C;\n",
+    );
+    fixture.write(
+        "src/d.rs",
+        "use crate::c::C;\npub struct D;\nfn f() { crate::b::run(); }\n",
+    );
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: all\n    kind: circular\n    severity: error\n    modules: ['crate::*']\n  - id: without-a\n    kind: circular\n    severity: error\n    modules: [crate::b, crate::c, crate::d]\n  - id: imports\n    kind: circular\n    severity: error\n    modules: ['crate::*']\n    dependency_kinds: [import]\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 1);
+
+    // Assert
+    for (rule_id, expected) in [
+        // `b c d b` is as short as `a b c a` for the dependency of b on c, but comes later by name.
+        ("all", ["a b c a", "b d b", "c d c"]),
+        ("without-a", ["b c d b", "b d b", "c d c"]),
+        ("imports", ["a b c a", "a b d c a", "c d c"]),
+    ] {
+        assert_eq!(
+            cycle_paths(&report, rule_id),
+            expected.map(str::to_owned).into(),
+            "{rule_id}"
+        );
+    }
+}
+
+#[test]
+fn should_circular_rule_completes_for_densely_dependent_modules() {
+    // The mutual graph has over 100,000 cycles, and the layered one, which has none, has more paths
+    // than could ever be visited.
+    let mutual_cycles = (0..9)
+        .flat_map(|a| (a + 1..9).map(move |b| format!("m{a} m{b} m{a}")))
+        .collect::<BTreeSet<_>>();
+    let cases = [
+        ("mutual", 9, true, 1, mutual_cycles),
+        ("layered", 40, false, 0, BTreeSet::new()),
+    ];
+    for (label, count, is_mutual, exit_code, cycles) in cases {
+        // Arrange
+        let fixture = TempFixture::new(&format!("dense-{label}"));
+        let modules = (0..count).map(|index| format!("mod m{index};\n"));
+        fixture.write(
+            "src/main.rs",
+            &format!("{}fn main() {{}}\n", modules.collect::<String>()),
+        );
+        for source in 0..count {
+            let uses = (0..count)
+                .filter(|&target| source < target || (is_mutual && source > target))
+                .map(|target| format!("use crate::m{target}::T as T{target};\n"))
+                .collect::<String>();
+            fixture.write(
+                &format!("src/m{source}.rs"),
+                &format!("{uses}pub struct T;\n"),
+            );
+        }
+        fixture.write(
+            "policy.yaml",
+            "rules:\n  - id: no-cycle\n    kind: circular\n    severity: error\n    modules: ['crate::*']\n",
+        );
+
+        // Act
+        let report = completed_json(&run_check(&fixture, "json"), exit_code);
+
+        // Assert
+        assert_eq!(cycle_paths(&report, "no-cycle"), cycles, "{label}");
+    }
+}
+
 #[test]
 fn should_text_report_projects_circular_cycle_path() {
     // Arrange

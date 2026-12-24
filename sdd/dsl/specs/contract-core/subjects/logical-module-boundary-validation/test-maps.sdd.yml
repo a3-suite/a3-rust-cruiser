@@ -653,6 +653,17 @@ test_maps:
           - circular-violation-cycle-path-present
           - allowed-union-match-not-reported
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_e2e_test::policy_evaluation::should_circular_rule_reports_the_shortest_cycle_of_each_dependency
+        guarantees:
+          - circular-cycle-reported
+          - circular-violation-cycle-path-present
+          - circular-dependency-shown-in-cycle-path
+          - rule-dependency-kinds-restrict-application
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_e2e_test::policy_evaluation::should_circular_rule_completes_for_densely_dependent_modules
+        guarantees:
+          - circular-dependency-shown-in-cycle-path
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/policy_evaluation.rs
         symbol: logical_module_boundary_validation_e2e_test::policy_evaluation::should_text_report_projects_circular_cycle_path
         guarantees:
           - circular-cycle-reported
