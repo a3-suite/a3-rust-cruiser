@@ -261,6 +261,81 @@ fn should_module_patterns_match_segments_in_circular_modules() {
 }
 
 #[test]
+fn should_to_patterns_match_external_crates_by_their_source_name() {
+    // Arrange
+    let fixture = TempFixture::new("policy-external-crates");
+    fixture.write_manifest(
+        "[dependencies]\nre-named = { version = \"1\", package = \"serde_json\" }\n",
+    );
+    fixture.write(
+        "src/main.rs",
+        "extern crate std as runtime_std;\nuse re_named::Value;\nuse core as aliased;\nfn main() { runtime_std::process::exit(0); }\n",
+    );
+    let rules: String = [
+        ("literal-extern-alias", "runtime_std"),
+        ("literal-renamed", "re_named"),
+        ("hyphenated-name", "re-named"),
+        ("original-extern-name", "std"),
+        ("original-package-name", "serde_json"),
+        ("use-alias", "aliased"),
+        ("original-use-name", "core"),
+        ("single-wildcard", "*"),
+        ("two-segments", "*::*"),
+        ("multi-wildcard", "re_named::**"),
+    ]
+    .iter()
+    .map(|(id, to)| {
+        format!(
+            "  - id: {id}\n    kind: forbidden\n    severity: error\n    from: [crate]\n    to: ['{to}']\n"
+        )
+    })
+    .collect();
+    fixture.write("policy.yaml", &format!("rules:\n{rules}"));
+
+    // Act
+    let forbidden = completed_json(&run_check(&fixture, "json"), 1);
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: allowed\n    kind: allowed\n    severity: error\n    from: [crate]\n    to: [runtime_std, re_named]\n",
+    );
+    let allowed = completed_json(&run_check(&fixture, "json"), 1);
+    let matches = |report: &serde_json::Value| -> Vec<(String, String)> {
+        let mut matches: Vec<_> = report["violations"]
+            .as_array()
+            .expect("violations array")
+            .iter()
+            .map(|violation| {
+                (
+                    violation["rule_id"].as_str().expect("rule ID").to_owned(),
+                    violation["target"].as_str().expect("target").to_owned(),
+                )
+            })
+            .collect();
+        matches.sort();
+        matches
+    };
+
+    // Assert
+    assert_eq!(
+        matches(&forbidden),
+        [
+            ("literal-extern-alias", "runtime_std"),
+            ("literal-renamed", "re_named"),
+            ("multi-wildcard", "re_named"),
+            ("original-use-name", "core"),
+            ("single-wildcard", "core"),
+            ("single-wildcard", "re_named"),
+            ("single-wildcard", "runtime_std"),
+        ]
+        .map(|(rule, target)| (rule.to_owned(), target.to_owned()))
+    );
+    assert_eq!(
+        matches(&allowed),
+        [("allowed".to_owned(), "core".to_owned())]
+    );
+}
+
+#[test]
 fn should_rule_dependency_kinds_select_the_dependencies() {
     // Arrange
     let fixture = TempFixture::new("policy-dependency-kinds");

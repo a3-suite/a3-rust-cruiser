@@ -2823,6 +2823,85 @@ fn should_rule_for_another_dependency_kind_has_no_policy_impact() {
 }
 
 #[test]
+fn should_text_report_escapes_line_breaking_characters_in_values() {
+    // Arrange
+    let fixture = dependency_fixture("text-line-breaks", "domain");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: typo\n    kind: forbidden\n    severity: error\n    from: [\"crate::a\\ndecision: x\"]\n    to: ['crate::domain']\n",
+    );
+    let args = [
+        "--cfg",
+        "a\ndecision: x",
+        "--cfg",
+        "\u{1}\u{1b}\u{7f}\u{9f}",
+        "--feature",
+        "b\rdecision: x",
+        "--include",
+        "crate::**",
+        "--include",
+        "crate::c\u{85}decision: x",
+        "--include",
+        "crate::e\u{2028}decision: x",
+        "--exclude",
+        "crate::d\u{2029}decision: x",
+    ];
+
+    // Act
+    let report = completed_json(&run_check_with(&fixture, "bin", "json", &args), 0);
+    let text = completed_text(&run_check_with(&fixture, "bin", "text", &args), 0);
+
+    // Assert
+    let breaks =
+        |character: char| character.is_control() || matches!(character, '\u{2028}' | '\u{2029}');
+    let lines: Vec<&str> = text.trim_end_matches('\n').split(breaks).collect();
+    for line in [
+        r"  - a\ndecision: x",
+        r"  - \u{1}\u{1b}\u{7f}\u{9f}",
+        r"  - b\rdecision: x",
+        r"  - crate::c\u{85}decision: x",
+        r"  - crate::e\u{2028}decision: x",
+        r"  - crate::d\u{2029}decision: x",
+        r"  - from crate::a\ndecision: x [typo]",
+    ] {
+        assert!(lines.contains(&line), "{line} is not a line of {text}");
+    }
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|line| line.starts_with("decision:"))
+            .count(),
+        1
+    );
+    assert!(
+        report["analysis_context"]["cfg"]
+            .as_array()
+            .expect("cfg array")
+            .contains(&serde_json::json!("a\ndecision: x"))
+    );
+    assert_eq!(report["analysis_context"]["features"][0], "b\rdecision: x");
+
+    // Arrange
+    fixture.write_manifest("[lib]\npath = \"src/odd\u{2028}name.rs\"\n");
+    fixture.write(
+        "src/odd\u{2028}name.rs",
+        "mod domain { pub struct Thing; }\nuse domain::Thing;\n",
+    );
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: path\n    kind: forbidden\n    severity: error\n    from: [crate]\n    to: ['crate::domain']\n",
+    );
+
+    // Act
+    let violation = completed_text(&run_check_with(&fixture, "lib", "text", &[]), 1);
+
+    // Assert
+    assert!(violation.contains(
+        "  - path forbidden crate -> crate::domain (error, import) [src/odd\\u{2028}name.rs:2:1]\n"
+    ));
+}
+
+#[test]
 fn should_report_patterns_that_match_no_observed_module() {
     // Arrange
     let fixture = dependency_fixture("unmatched-patterns", "domain");

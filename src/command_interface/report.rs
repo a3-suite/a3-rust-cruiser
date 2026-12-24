@@ -283,48 +283,48 @@ fn violation_value(violation: &BoundaryViolation) -> Value {
 }
 
 pub fn to_text(report: &ValidationReport) -> String {
-    let mut output = String::new();
-    output.push_str(&format!("schema_version: {}\n", report.schema_version));
-    output.push_str(&format!("serialization: {}\n", report.serialization));
-    output.push_str(&format!("ordering: {}\n", report.ordering));
-    output.push_str(&format!("decision: {}\n", decision_name(report.decision)));
-    output.push_str(&format!(
-        "analysis_profile: {}\n",
+    let mut output = TextOutput::default();
+    output.push_line(&format!("schema_version: {}", report.schema_version));
+    output.push_line(&format!("serialization: {}", report.serialization));
+    output.push_line(&format!("ordering: {}", report.ordering));
+    output.push_line(&format!("decision: {}", decision_name(report.decision)));
+    output.push_line(&format!(
+        "analysis_profile: {}",
         report.analysis_context.analysis_profile.as_str()
     ));
-    output.push_str(&format!("package: {}\n", report.analysis_context.package));
-    output.push_str(&format!(
-        "compilation_target: {}\n",
+    output.push_line(&format!("package: {}", report.analysis_context.package));
+    output.push_line(&format!(
+        "compilation_target: {}",
         report.analysis_context.compilation_target
     ));
-    output.push_str(&format!(
-        "target_triple: {}\n",
+    output.push_line(&format!(
+        "target_triple: {}",
         report.analysis_context.target_triple
     ));
-    output.push_str("features:\n");
+    output.push_line("features:");
     for feature in &report.analysis_context.features {
-        output.push_str(&format!("  - {feature}\n"));
+        output.push_line(&format!("  - {feature}"));
     }
-    output.push_str("cfg:\n");
+    output.push_line("cfg:");
     for cfg in &report.analysis_context.cfg {
-        output.push_str(&format!("  - {cfg}\n"));
+        output.push_line(&format!("  - {cfg}"));
     }
-    output.push_str("include:\n");
+    output.push_line("include:");
     for include in &report.analysis_context.include {
-        output.push_str(&format!("  - {include}\n"));
+        output.push_line(&format!("  - {include}"));
     }
-    output.push_str("exclude:\n");
+    output.push_line("exclude:");
     for exclude in &report.analysis_context.exclude {
-        output.push_str(&format!("  - {exclude}\n"));
+        output.push_line(&format!("  - {exclude}"));
     }
-    output.push_str("modules:\n");
+    output.push_line("modules:");
     for module in &report.modules {
-        output.push_str(&format!("  - {}\n", module.id));
+        output.push_line(&format!("  - {}", module.id));
     }
-    output.push_str("module_declarations:\n");
+    output.push_line("module_declarations:");
     for declaration in &report.module_declarations {
-        output.push_str(&format!(
-            "  - {} -> {} [{}:{}:{}]\n",
+        output.push_line(&format!(
+            "  - {} -> {} [{}:{}:{}]",
             declaration.parent,
             declaration.child,
             declaration.evidence.path,
@@ -332,10 +332,10 @@ pub fn to_text(report: &ValidationReport) -> String {
             declaration.evidence.column
         ));
     }
-    output.push_str("dependencies:\n");
+    output.push_line("dependencies:");
     for dependency in &report.dependencies {
-        output.push_str(&format!(
-            "  - {} -> {} ({}, {}) [{}:{}:{}]\n",
+        output.push_line(&format!(
+            "  - {} -> {} ({}, {}) [{}:{}:{}]",
             dependency.source,
             dependency.target,
             dependency.kind.as_str(),
@@ -345,14 +345,14 @@ pub fn to_text(report: &ValidationReport) -> String {
             dependency.evidence.column
         ));
     }
-    output.push_str("excluded_scopes:\n");
+    output.push_line("excluded_scopes:");
     for scope in &report.excluded_scopes {
-        output.push_str(&format!("  - {scope}\n"));
+        output.push_line(&format!("  - {scope}"));
     }
-    output.push_str("violations:\n");
+    output.push_line("violations:");
     for violation in &report.violations {
-        output.push_str(&format!(
-            "  - {} {} {} -> {} ({}, {}) [{}:{}:{}]\n",
+        output.push_line(&format!(
+            "  - {} {} {} -> {} ({}, {}) [{}:{}:{}]",
             violation.rule_id,
             rule_name(violation.kind),
             violation.source,
@@ -364,34 +364,34 @@ pub fn to_text(report: &ValidationReport) -> String {
             violation.evidence.column
         ));
         if let Some(cycle_path) = &violation.cycle_path {
-            output.push_str(&format!("    cycle_path: {}\n", cycle_path.join(" -> ")));
+            output.push_line(&format!("    cycle_path: {}", cycle_path.join(" -> ")));
         }
     }
-    output.push_str("analysis_issues:\n");
+    output.push_line("analysis_issues:");
     for issue in &report.analysis_issues {
-        output.push_str(&format!(
-            "  - {} [{}] {}\n",
+        output.push_line(&format!(
+            "  - {} [{}] {}",
             issue.code, issue.affected_scope, issue.reason
         ));
-        output.push_str(&format!(
-            "    observation: {}\n",
+        output.push_line(&format!(
+            "    observation: {}",
             issue.observation.outcome.as_str()
         ));
         if let Some(source_module) = &issue.observation.source_module {
-            output.push_str(&format!("    source_module: {source_module}\n"));
+            output.push_line(&format!("    source_module: {source_module}"));
         }
         if let Some(evidence) = &issue.observation.evidence {
-            output.push_str(&format!(
-                "    evidence: {}:{}:{}\n",
+            output.push_line(&format!(
+                "    evidence: {}:{}:{}",
                 evidence.path, evidence.line, evidence.column
             ));
         }
-        output.push_str(&format!(
-            "    candidate_targets: [{}]\n",
+        output.push_line(&format!(
+            "    candidate_targets: [{}]",
             issue.observation.candidate_targets.join(", ")
         ));
-        output.push_str(&format!(
-            "    dependency_kinds: [{}]\n",
+        output.push_line(&format!(
+            "    dependency_kinds: [{}]",
             issue
                 .observation
                 .dependency_kinds
@@ -400,31 +400,31 @@ pub fn to_text(report: &ValidationReport) -> String {
                 .collect::<Vec<_>>()
                 .join(", ")
         ));
-        output.push_str(&format!(
-            "    policy_impact: {} [{}]\n",
+        output.push_line(&format!(
+            "    policy_impact: {} [{}]",
             issue.policy_impact.outcome.as_str(),
             issue.policy_impact.rule_ids.join(", ")
         ));
     }
-    output.push_str("unmatched_patterns:\n");
+    output.push_line("unmatched_patterns:");
     for unmatched in &report.unmatched_patterns {
         let rule = (unmatched.rule_id.as_ref()).map_or(String::new(), |id| format!(" [{id}]"));
-        output.push_str(&format!(
-            "  - {} {}{rule}\n",
+        output.push_line(&format!(
+            "  - {} {}{rule}",
             unmatched.field, unmatched.pattern
         ));
     }
     if let Some(coverage) = &report.normalized_sdd_coverage {
-        output.push_str("normalized_sdd_coverage:\n");
-        output.push_str("  source_provenance:\n");
-        output.push_str(&format!(
-            "    producer: {}\n",
+        output.push_line("normalized_sdd_coverage:");
+        output.push_line("  source_provenance:");
+        output.push_line(&format!(
+            "    producer: {}",
             coverage.source_provenance.producer
         ));
-        output.push_str("    artifacts:\n");
+        output.push_line("    artifacts:");
         for artifact in &coverage.source_provenance.artifacts {
-            output.push_str(&format!(
-                "      - {} v{} [{}] {}\n",
+            output.push_line(&format!(
+                "      - {} v{} [{}] {}",
                 artifact.dsl_name,
                 artifact.version,
                 artifact
@@ -436,29 +436,47 @@ pub fn to_text(report: &ValidationReport) -> String {
                 artifact.sha256
             ));
         }
-        output.push_str("  covered_modules:\n");
+        output.push_line("  covered_modules:");
         for module in &coverage.covered_modules {
-            output.push_str(&format!("    - {module}\n"));
+            output.push_line(&format!("    - {module}"));
         }
-        output.push_str("  unresolved_modules:\n");
+        output.push_line("  unresolved_modules:");
         for unresolved in &coverage.unresolved_modules {
-            output.push_str(&format!(
-                "    - {} [{}] {}\n",
+            output.push_line(&format!(
+                "    - {} [{}] {}",
                 unresolved.module_id,
                 unresolved.observed_file_paths.join(", "),
                 unresolved.reason
             ));
         }
     }
-    output.push_str(&format!(
-        "policy_evaluation: dependency={} cycle={} forbidden={} allowed={} circular={}\n",
+    output.push_line(&format!(
+        "policy_evaluation: dependency={} cycle={} forbidden={} allowed={} circular={}",
         report.policy_evaluation.dependency_outcome,
         report.policy_evaluation.cycle_outcome,
         report.policy_evaluation.forbidden_match_handling,
         report.policy_evaluation.allowed_match_handling,
         report.policy_evaluation.cycle_handling
     ));
-    output
+    output.0
+}
+
+#[derive(Default)]
+struct TextOutput(String);
+
+impl TextOutput {
+    /// Values such as cfg names, patterns, and paths may hold line breaks, which would otherwise
+    /// forge report lines.
+    fn push_line(&mut self, line: &str) {
+        for character in line.chars() {
+            if character.is_control() || matches!(character, '\u{2028}' | '\u{2029}') {
+                self.0.extend(character.escape_default());
+            } else {
+                self.0.push(character);
+            }
+        }
+        self.0.push('\n');
+    }
 }
 
 fn decision_name(decision: ValidationDecision) -> &'static str {

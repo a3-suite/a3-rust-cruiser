@@ -496,6 +496,12 @@ test_maps:
           - pattern-single-wildcard-matches-one-segment
           - pattern-multi-wildcard-matches-any-segments
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/policy_evaluation.rs
+        symbol: logical_module_boundary_validation_e2e_test::policy_evaluation::should_to_patterns_match_external_crates_by_their_source_name
+        guarantees:
+          - to-pattern-matches-external-crate-name
+          - forbidden-matches-reported
+          - violation-target-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/policy_evaluation.rs
         symbol: logical_module_boundary_validation_e2e_test::policy_evaluation::should_rule_dependency_kinds_select_the_dependencies
         guarantees:
           - rule-dependency-kinds-restrict-application
@@ -2053,6 +2059,12 @@ test_maps:
         symbol: logical_module_boundary_validation_e2e_test::validation_report::should_text_report_carries_the_same_entries_as_json
         partition: completed-check-request
         guarantees:
+          - report-serialization-supported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_text_report_escapes_line_breaking_characters_in_values
+        partition: completed-check-request
+        guarantees:
+          - text-report-escapes-line-breaking-characters
           - report-serialization-supported
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
         symbol: logical_module_boundary_validation_e2e_test::validation_report::should_report_patterns_that_match_no_observed_module

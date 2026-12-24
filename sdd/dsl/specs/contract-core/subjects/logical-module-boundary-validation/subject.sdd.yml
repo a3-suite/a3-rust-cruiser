@@ -134,7 +134,7 @@ contracts:
         boundary: boundary.cli-result
         statement: 解決済みの帰属で許可されない依存辺がある場合、結果の decision が non-conformant である。
   - id: contract.logical-module-boundary.policy-evaluation
-    summary: 有効なBoundaryPolicyのforbiddenとallowedはfrom、toのpattern集合、circularはmodulesのpattern集合を使う。 patternはLogicalModule IDの::区切りsegmentへ一致し、*は1 segment、**は0以上のsegment、その他の文字はliteralとして扱う。 dependency_kinds省略時は全DependencyKindへ一致する。 同じ依存に一致するforbidden ruleはすべて違反を生成し、適用可能なallowed rule群は許可先の和集合として評価する。 forbiddenはallowedより優先し、circularは両者から独立して評価して、先に一致したruleだけで結果を隠さない。
+    summary: 有効なBoundaryPolicyのforbiddenとallowedはfrom、toのpattern集合、circularはmodulesのpattern集合を使う。 patternはLogicalModule IDの::区切りsegmentへ一致し、toのpatternは外部crateへの依存では依存先の名前へも同じ規則で一致し、*は1 segment、**は0以上のsegment、その他の文字はliteralとして扱う。 dependency_kinds省略時は全DependencyKindへ一致する。 同じ依存に一致するforbidden ruleはすべて違反を生成し、適用可能なallowed rule群は許可先の和集合として評価する。 forbiddenはallowedより優先し、circularは両者から独立して評価して、先に一致したruleだけで結果を隠さない。
     input_kind:
       kind: operation
       name: check
@@ -164,7 +164,7 @@ contracts:
         statement: 結果の violations の各違反が、依存元の LogicalModule ID を source に持つ。
       - id: violation-target-present
         boundary: boundary.cli-result
-        statement: 結果の violations の各違反が、依存先の LogicalModule ID を target に持つ。
+        statement: 結果の violations の各違反が、違反した依存の依存辺と同じ target を持つ。target は、内部の依存先では LogicalModule ID、外部 crate の依存先では crate 名である。Cargo.toml の依存の改名または `extern crate ... as` で別名を付けた crate では、その別名である。`use ... as` の別名では、元の crate 名である。いずれも `-` は `_` に置き換わる。
       - id: violation-dependency-kind-present
         boundary: boundary.cli-result
         statement: 結果の violations の各違反が、違反した依存の dependency_kind を持つ。
@@ -204,6 +204,9 @@ contracts:
       - id: pattern-multi-wildcard-matches-any-segments
         boundary: boundary.cli-result
         statement: rule の from、to、modules の pattern の `**` segment は、LogicalModule ID の0以上の segment に一致する。
+      - id: to-pattern-matches-external-crate-name
+        boundary: boundary.cli-result
+        statement: 外部 crate への依存では、rule の to の pattern は、LogicalModule ID の代わりに依存辺の target が持つ名前に、内部の依存先と同じ segment の規則で一致する。
       - id: rule-dependency-kinds-restrict-application
         boundary: boundary.cli-result
         statement: dependency_kinds を指定した rule は、指定した種別の依存に適用され、それ以外の種別の依存には適用されない。
@@ -279,6 +282,9 @@ contracts:
       - id: report-serialization-supported
         boundary: boundary.cli-result
         statement: 共通の検証結果が、指定した形式の text か JSON で標準出力に出力される。
+      - id: text-report-escapes-line-breaking-characters
+        boundary: boundary.cli-result
+        statement: 形式が text の場合、結果に含まれる値の制御文字（Unicode の Cc）、U+2028、U+2029 がエスケープした表記で出力され、1つの値が複数の行に分かれない。
       - id: report-ordering-canonical
         boundary: boundary.cli-result
         statement: 出力の要素が、契約で定めた比較 key の canonical 順に並ぶ。

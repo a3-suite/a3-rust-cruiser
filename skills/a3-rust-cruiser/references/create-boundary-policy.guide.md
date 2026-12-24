@@ -41,7 +41,7 @@ rules:
 
 - `allowed`: `from`に一致するモジュールの許可先を`to`で指定する。同じ依存元に適用される複数の`allowed`は許可先の和集合として評価される。
   - `from`と`dependency_kinds`が合う`allowed`が1つもない依存は、許可リストによる制限を受けない。許可先を限定する依存元は、すべて`allowed`の`from`に含める。
-  - 外部crateへの依存も評価対象になる。許可する外部crateは、`std`のようなcrate名で`to`に含める。
+  - 外部crateへの依存も評価対象になる。許可する外部crateは、`std`のようなcrate名で`to`に含める。`Cargo.toml`の依存の改名か`extern crate ... as`で別名を付けたcrateは別名で、`use ... as`で別名を付けたcrateは元のcrate名で指定する。いずれも`-`は`_`に置き換える。
 - `forbidden`: `from`から`to`への依存を禁止する。`allowed`にも一致する場合は`forbidden`を優先する。
 - `circular`: `modules`に一致するモジュール間の循環依存を禁止する。
 - `id`: ポリシー内で重複しない小文字kebab-caseを指定する。
