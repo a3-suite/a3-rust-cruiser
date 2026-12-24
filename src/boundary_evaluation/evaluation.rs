@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::model::{
-    AnalysisIssue, AnalysisObservationOutcome, BoundaryPolicy, BoundaryRule, BoundaryViolation,
-    Dependency, DependencyKind, ObservedDependencyGraph, PolicyEvaluation, PolicyImpact, RuleKind,
-    ValidationDecision, ViolationKind,
+    AnalysisContext, AnalysisIssue, AnalysisObservationOutcome, BoundaryPolicy, BoundaryRule,
+    BoundaryViolation, Dependency, DependencyKind, ObservedDependencyGraph, PolicyEvaluation,
+    PolicyImpact, RuleKind, UnmatchedPattern, ValidationDecision, ViolationKind,
 };
 use super::pattern::{matches_pattern, matches_pattern_or_descendant};
 
@@ -93,6 +93,45 @@ pub fn evaluate(
             cycle_handling: "independent".to_owned(),
         },
     )
+}
+
+/// Lists the patterns that match no observed module. A mismatch is not necessarily a mistake:
+/// a policy shared across targets or features may name modules that this analysis does not have.
+pub fn find_unmatched_patterns(
+    policy: &BoundaryPolicy,
+    context: &AnalysisContext,
+    observed_module_ids: &BTreeSet<String>,
+) -> Vec<UnmatchedPattern> {
+    let rule_patterns = policy.rules.iter().flat_map(|rule| {
+        let internal_targets = rule.to.iter().filter(|pattern| can_match_module(pattern));
+        let fields = (rule.from.iter().map(|pattern| ("from", pattern)))
+            .chain(internal_targets.map(|pattern| ("to", pattern)))
+            .chain(rule.modules.iter().map(|pattern| ("modules", pattern)));
+        fields.map(|(field, pattern)| (Some(&rule.id), field, pattern))
+    });
+    let includes = context.include.iter().map(|p| (None, "include", p));
+    let excludes = context.exclude.iter().map(|p| (None, "exclude", p));
+    rule_patterns
+        .chain(includes)
+        .chain(excludes)
+        .filter(|(_, _, pattern)| {
+            !observed_module_ids
+                .iter()
+                .any(|module_id| matches_pattern(pattern, module_id))
+        })
+        .map(|(rule_id, field, pattern)| UnmatchedPattern {
+            rule_id: rule_id.cloned(),
+            field,
+            pattern: pattern.clone(),
+        })
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+/// A `to` pattern that names an external crate matches no module by design.
+fn can_match_module(pattern: &str) -> bool {
+    matches!(pattern.split("::").next(), Some("crate" | "*" | "**"))
 }
 
 pub fn decide(possible_issue_count: usize, violation_count: usize) -> ValidationDecision {
@@ -331,6 +370,8 @@ fn canonical_cycle(cycle: &[String]) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::super::model::{
         AnalysisContext, AnalysisIssue, AnalysisProfile, BoundaryPolicy, BoundaryRule, Dependency,
         DependencyKind, LogicalModule, ObservedDependencyGraph, PolicyImpactOutcome, RuleKind,
@@ -519,6 +560,7 @@ mod tests {
                 },
             }],
             excluded_scopes: Vec::new(),
+            observed_module_ids: BTreeSet::new(),
         }
     }
 }

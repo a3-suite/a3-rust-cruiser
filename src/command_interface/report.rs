@@ -4,8 +4,8 @@ use serde_json::{Map, Value, json};
 
 use crate::boundary_validation::{
     AnalysisContext, AnalysisIssue, BoundaryViolation, Dependency, LogicalModule,
-    ModuleDeclaration, NormalizedSddCoverage, PolicyEvaluation, ValidationDecision,
-    ValidationResult,
+    ModuleDeclaration, NormalizedSddCoverage, PolicyEvaluation, UnmatchedPattern,
+    ValidationDecision, ValidationResult,
 };
 
 pub struct ValidationReport {
@@ -20,6 +20,7 @@ pub struct ValidationReport {
     pub violations: Vec<BoundaryViolation>,
     pub policy_evaluation: PolicyEvaluation,
     pub analysis_issues: Vec<AnalysisIssue>,
+    pub unmatched_patterns: Vec<UnmatchedPattern>,
     pub decision: ValidationDecision,
     pub normalized_sdd_coverage: Option<NormalizedSddCoverage>,
 }
@@ -30,6 +31,7 @@ pub fn build(result: ValidationResult, serialization: &str) -> ValidationReport 
         mut violations,
         policy_evaluation,
         mut analysis_issues,
+        unmatched_patterns,
         decision,
         normalized_sdd_coverage,
     } = result;
@@ -101,6 +103,7 @@ pub fn build(result: ValidationResult, serialization: &str) -> ValidationReport 
         violations,
         policy_evaluation,
         analysis_issues,
+        unmatched_patterns,
         decision,
         normalized_sdd_coverage,
     }
@@ -134,6 +137,7 @@ fn report_value(report: &ValidationReport) -> Value {
             "cycle_handling": report.policy_evaluation.cycle_handling,
         },
         "analysis_issues": report.analysis_issues.iter().map(analysis_issue_value).collect::<Vec<_>>(),
+        "unmatched_patterns": report.unmatched_patterns.iter().map(unmatched_pattern_value).collect::<Vec<_>>(),
         "decision": decision_name(report.decision),
     });
     if let Some(coverage) = &report.normalized_sdd_coverage {
@@ -201,6 +205,16 @@ fn analysis_issue_value(issue: &AnalysisIssue) -> Value {
             "rule_ids": issue.policy_impact.rule_ids,
         },
     })
+}
+
+fn unmatched_pattern_value(unmatched: &UnmatchedPattern) -> Value {
+    let mut value = Map::new();
+    if let Some(rule_id) = &unmatched.rule_id {
+        value.insert("rule_id".to_owned(), json!(rule_id));
+    }
+    value.insert("field".to_owned(), json!(unmatched.field));
+    value.insert("pattern".to_owned(), json!(unmatched.pattern));
+    Value::Object(value)
 }
 
 fn analysis_context_value(context: &AnalysisContext) -> Value {
@@ -392,6 +406,14 @@ pub fn to_text(report: &ValidationReport) -> String {
             issue.policy_impact.rule_ids.join(", ")
         ));
     }
+    output.push_str("unmatched_patterns:\n");
+    for unmatched in &report.unmatched_patterns {
+        let rule = (unmatched.rule_id.as_ref()).map_or(String::new(), |id| format!(" [{id}]"));
+        output.push_str(&format!(
+            "  - {} {}{rule}\n",
+            unmatched.field, unmatched.pattern
+        ));
+    }
     if let Some(coverage) = &report.normalized_sdd_coverage {
         output.push_str("normalized_sdd_coverage:\n");
         output.push_str("  source_provenance:\n");
@@ -471,7 +493,7 @@ fn severity_name(severity: crate::boundary_validation::Severity) -> &'static str
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use super::{ValidationReport, build, to_json, to_text};
     use crate::boundary_validation::{
@@ -510,6 +532,7 @@ mod tests {
                 cycle_handling: "independent".to_owned(),
             },
             analysis_issues: Vec::new(),
+            unmatched_patterns: Vec::new(),
             decision: ValidationDecision::Conformant,
             normalized_sdd_coverage: None,
         };
@@ -578,6 +601,7 @@ mod tests {
                 module_declarations: Vec::new(),
                 dependencies: Vec::new(),
                 excluded_scopes: Vec::new(),
+                observed_module_ids: BTreeSet::new(),
             },
             violations: Vec::new(),
             policy_evaluation: empty.policy_evaluation,
@@ -588,6 +612,7 @@ mod tests {
                 Some("crate".to_owned()),
                 None,
             )],
+            unmatched_patterns: Vec::new(),
             decision: ValidationDecision::Conformant,
             normalized_sdd_coverage: None,
         };
@@ -638,6 +663,7 @@ mod tests {
                 cycle_handling: "independent".to_owned(),
             },
             analysis_issues: Vec::new(),
+            unmatched_patterns: Vec::new(),
             decision: ValidationDecision::Conformant,
             normalized_sdd_coverage: None,
         }

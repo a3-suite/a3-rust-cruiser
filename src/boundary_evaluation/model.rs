@@ -94,6 +94,8 @@ pub struct ObservedDependencyGraph {
     pub module_declarations: Vec<ModuleDeclaration>,
     pub dependencies: Vec<Dependency>,
     pub excluded_scopes: Vec<String>,
+    /// Every observed module, before include and exclude narrow `modules`.
+    pub observed_module_ids: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -450,12 +452,22 @@ pub struct PolicyEvaluation {
     pub cycle_handling: String,
 }
 
+// Field order is the canonical report order: rule ID (absent first), field, pattern.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct UnmatchedPattern {
+    /// Absent for the include and exclude options.
+    pub rule_id: Option<String>,
+    pub field: &'static str,
+    pub pattern: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidationResult {
     pub graph: ObservedDependencyGraph,
     pub violations: Vec<BoundaryViolation>,
     pub policy_evaluation: PolicyEvaluation,
     pub analysis_issues: Vec<AnalysisIssue>,
+    pub unmatched_patterns: Vec<UnmatchedPattern>,
     pub decision: ValidationDecision,
     pub normalized_sdd_coverage: Option<NormalizedSddCoverage>,
 }

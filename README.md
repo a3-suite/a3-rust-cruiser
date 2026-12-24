@@ -8,6 +8,7 @@ JavaScript/TypeScript向けの[dependency-cruiser](https://github.com/sverweij/d
 - `allowed`、`forbidden`、`circular`の3種類のルールで依存方向と循環依存を検証する
 - `*`と`**`を使った論理モジュールパターンでルールの対象を指定する
 - feature、cfg、target triple、解析対象モジュールを実行単位ごとに指定する
+- 観測したどのモジュールにも一致しないパターンを`unmatched_patterns`として出力し、誤記の確認に使える（判定と終了コードには影響しない。先頭が`crate`、`*`、`**`でない`to`は外部crateの指定とみなし、出力しない）
 - 検証結果をtextまたはJSONで出力し、`conformant`、`non-conformant`、`indeterminate`を区別する
 - YAMLポリシーを直接使用するほか、ownerが生成した解決済み実装帰属を検証条件として直接使用する
 

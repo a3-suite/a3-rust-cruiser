@@ -497,6 +497,7 @@ mod tests {
                 },
             }],
             excluded_scopes: Vec::new(),
+            observed_module_ids: BTreeSet::new(),
         }
     }
 

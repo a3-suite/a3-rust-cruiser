@@ -211,7 +211,7 @@ contracts:
         boundary: boundary.cli-result
         statement: dependency_kinds を省略した rule は、すべての種別の依存に適用される。
   - id: contract.logical-module-boundary.validation-report
-    summary: BoundaryViolationが1件でもあれば重大度によらずnon-conformantを最優先し、 違反がなく現在policyへの影響がpossibleなAnalysisIssueが1件でもあればindeterminate、 それ以外はAnalysisIssueが存在してもconformantとする。JSONとtextは同じ判断、違反、解析問題を表し、 moduleはid、declarationはparent・child・evidence、dependencyはsource・target・kind・evidence、 violationはrule_id・source・target・dependency_kind・evidence、analysis issueはcode・affected_scope・reasonに加え、 観測結果と現在policyへの影響を独立した型付きfieldで保持する。確定依存と確定違反はAnalysisIssueへ複製しない。 未解決依存候補では、sourceとdependency kindに適用可能なforbidden・circular ruleのうち、候補集合が空またはpatternに一致する候補を持つruleを 影響し得るrule IDへ含める。allowed ruleは、候補集合が空、または許可先和集合に含まれない候補が1つでもある場合に、適用可能なrule IDを 影響へ含め、候補集合が空でなく全候補が許可先和集合に含まれる場合は含めない。`#[path]`属性付きmodule宣言のようにmodule fileを観測していない解析問題では、source moduleとその子孫moduleのいずれかに一致し得るruleを適用可能とする。 影響し得るruleがなければnone、1つ以上ならpossibleとする。 候補target、dependency kind、rule ID、excluded scopeは文字列を比較keyとして昇順かつ重複なしで出力する。
+    summary: BoundaryViolationが1件でもあれば重大度によらずnon-conformantを最優先し、 違反がなく現在policyへの影響がpossibleなAnalysisIssueが1件でもあればindeterminate、 それ以外はAnalysisIssueが存在してもconformantとする。JSONとtextは同じ判断、違反、解析問題を表し、 moduleはid、declarationはparent・child・evidence、dependencyはsource・target・kind・evidence、 violationはrule_id・source・target・dependency_kind・evidence、analysis issueはcode・affected_scope・reasonに加え、 観測結果と現在policyへの影響を独立した型付きfieldで保持する。確定依存と確定違反はAnalysisIssueへ複製しない。 未解決依存候補では、sourceとdependency kindに適用可能なforbidden・circular ruleのうち、候補集合が空またはpatternに一致する候補を持つruleを 影響し得るrule IDへ含める。allowed ruleは、候補集合が空、または許可先和集合に含まれない候補が1つでもある場合に、適用可能なrule IDを 影響へ含め、候補集合が空でなく全候補が許可先和集合に含まれる場合は含めない。`#[path]`属性付きmodule宣言のようにmodule fileを観測していない解析問題では、source moduleとその子孫moduleのいずれかに一致し得るruleを適用可能とする。 影響し得るruleがなければnone、1つ以上ならpossibleとする。 候補target、dependency kind、rule ID、excluded scopeは文字列を比較keyとして昇順かつ重複なしで出力する。 一致しないpatternはrule ID（includeとexcludeのpatternを先頭とする）、項目名、patternの順を比較keyとして昇順かつ重複なしで出力し、判断と終了コードには影響させない。
     input_kind:
       kind: operation
       name: check
@@ -291,6 +291,12 @@ contracts:
       - id: repeated-result-identical
         boundary: boundary.cli-result
         statement: 同じ解析対象、AnalysisContext、policy 入力で繰り返し実行すると、同じ modules、dependencies、violations、analysis_issues を持つ結果になる。
+      - id: unmatched-patterns-reported
+        boundary: boundary.cli-result
+        statement: include と exclude の pattern、および BoundaryPolicy YAML の rule の from、modules、先頭の segment が `crate`、`*`、`**` のいずれかである to の pattern のうち、include と exclude で絞る前に観測した内部論理モジュールのどれにも一致しない各 pattern が、項目名 field、pattern、rule の pattern ではその rule_id とともに、結果の unmatched_patterns にある。
+      - id: other-patterns-not-reported-as-unmatched
+        boundary: boundary.cli-result
+        statement: 観測した内部論理モジュールに一致する pattern と、先頭の segment が `crate`、`*`、`**` のいずれでもない to の pattern は、unmatched_patterns に無い。
       - id: resolvable-syntax-has-no-possible-policy-impact
         boundary: boundary.cli-result
         statement: inputs が挙げる解決できる構文だけを含む場合、policy_impact.outcome が possible である解析問題が無い。

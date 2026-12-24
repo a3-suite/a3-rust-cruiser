@@ -2055,6 +2055,36 @@ test_maps:
         guarantees:
           - report-serialization-supported
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_report_patterns_that_match_no_observed_module
+        partition: completed-check-request
+        guarantees:
+          - conformant-decision
+          - unmatched-patterns-reported
+          - other-patterns-not-reported-as-unmatched
+          - report-serialization-supported
+          - report-ordering-canonical
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_report_unmatched_patterns_together_with_violations
+        partition: completed-check-request
+        guarantees:
+          - non-conformant-decision
+          - unmatched-patterns-reported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_compare_patterns_with_modules_before_include_and_exclude
+        partition: completed-check-request
+        guarantees:
+          - conformant-decision
+          - unmatched-patterns-reported
+          - other-patterns-not-reported-as-unmatched
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_report_unmatched_options_for_resolved_attribution
+        partition: completed-check-request
+        guarantees:
+          - conformant-decision
+          - unmatched-patterns-reported
+          - other-patterns-not-reported-as-unmatched
+          - resolved-attribution-json-schema-version-is-three
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
         symbol: logical_module_boundary_validation_e2e_test::validation_report::should_rule_for_another_dependency_kind_has_no_policy_impact
         partition: completed-check-request
         guarantees:

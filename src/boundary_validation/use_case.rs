@@ -7,7 +7,7 @@ use crate::boundary_evaluation::{
     AnalysisContext, AnalysisIssue, AnalysisObservationOutcome, BoundaryPolicy,
     BoundaryPolicyAssessment, BoundaryViolation, LoadedBoundaryPolicy, ObservedDependencyGraph,
     PolicyImpactOutcome, RuleKind, ValidationResult, assess_normalized_sdd, assess_policy_impact,
-    component_cycle_violations, decide, evaluate, is_valid_pattern,
+    component_cycle_violations, decide, evaluate, find_unmatched_patterns, is_valid_pattern,
 };
 
 use super::{CruiserError, Result};
@@ -91,6 +91,9 @@ where
     let (graph, observation_issues) = observer.observe(project_root, context)?;
     analysis_issues.extend(observation_issues);
     validate_analysis_issues(&analysis_issues)?;
+    // Rules derived from the resolved attribution are added later: the user did not write them.
+    let unmatched_patterns =
+        find_unmatched_patterns(&policy, &graph.analysis_context, &graph.observed_module_ids);
     let mut normalized_sdd_coverage = None;
     match &assessment {
         BoundaryPolicyAssessment::None => {}
@@ -121,6 +124,7 @@ where
         violations,
         policy_evaluation,
         analysis_issues,
+        unmatched_patterns,
         decision,
         normalized_sdd_coverage,
     })
@@ -227,6 +231,8 @@ fn is_kebab_case(value: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::{BoundaryPolicyLoader, DependencyObserver, PreparedBoundaryPolicy, validate};
     use crate::boundary_validation::{
         AnalysisContext, AnalysisIssue, BoundaryPolicy, BoundaryPolicyAssessment, CruiserError,
@@ -274,6 +280,7 @@ mod tests {
                     module_declarations: Vec::new(),
                     dependencies: Vec::new(),
                     excluded_scopes: Vec::new(),
+                    observed_module_ids: BTreeSet::new(),
                 },
                 Vec::new(),
             ))
@@ -297,6 +304,7 @@ mod tests {
                     module_declarations: Vec::new(),
                     dependencies: Vec::new(),
                     excluded_scopes: Vec::new(),
+                    observed_module_ids: BTreeSet::new(),
                 },
                 vec![self.issue.clone()],
             ))

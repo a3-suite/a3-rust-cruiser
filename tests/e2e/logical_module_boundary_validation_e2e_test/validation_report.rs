@@ -2792,6 +2792,7 @@ fn should_text_report_carries_the_same_entries_as_json() {
             list(&item["policy_impact"]["rule_ids"])
         );
     }
+    expected += "unmatched_patterns:\n";
     let start = text.find("modules:\n").expect("modules section");
     // The contract does not cover the policy evaluation section.
     let end = text.find("policy_evaluation:").unwrap_or(text.len());
@@ -2818,5 +2819,133 @@ fn should_rule_for_another_dependency_kind_has_no_policy_impact() {
     assert_eq!(
         report["analysis_issues"][0]["policy_impact"],
         serde_json::json!({"outcome": "none", "rule_ids": []})
+    );
+}
+
+#[test]
+fn should_report_patterns_that_match_no_observed_module() {
+    // Arrange
+    let fixture = dependency_fixture("unmatched-patterns", "domain");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: typo\n    kind: forbidden\n    severity: error\n    from: ['crate::aplication', 'crate::*']\n    to: ['crate::domian', '*::missing', '**::absent', absent_crate, 'absent_crate::**']\n  - id: cycle\n    kind: circular\n    severity: error\n    modules: ['crate::domain', 'crate::domian', 'crate::domian']\n",
+    );
+    let args = [
+        "--include",
+        "crate::**",
+        "--include",
+        "crate::missing",
+        "--exclude",
+        "crate::absent",
+    ];
+
+    // Act
+    let report = completed_json(&run_check_with(&fixture, "bin", "json", &args), 0);
+    let text = completed_text(&run_check_with(&fixture, "bin", "text", &args), 0);
+
+    // Assert
+    assert_eq!(
+        report["unmatched_patterns"],
+        serde_json::json!([
+            {"field": "exclude", "pattern": "crate::absent"},
+            {"field": "include", "pattern": "crate::missing"},
+            {"rule_id": "cycle", "field": "modules", "pattern": "crate::domian"},
+            {"rule_id": "typo", "field": "from", "pattern": "crate::aplication"},
+            {"rule_id": "typo", "field": "to", "pattern": "**::absent"},
+            {"rule_id": "typo", "field": "to", "pattern": "*::missing"},
+            {"rule_id": "typo", "field": "to", "pattern": "crate::domian"},
+        ])
+    );
+    let start = text.find("unmatched_patterns:\n").expect("section");
+    let end = text.find("policy_evaluation:").unwrap_or(text.len());
+    assert_eq!(
+        &text[start..end],
+        "unmatched_patterns:\n  - exclude crate::absent\n  - include crate::missing\n  - modules crate::domian [cycle]\n  - from crate::aplication [typo]\n  - to **::absent [typo]\n  - to *::missing [typo]\n  - to crate::domian [typo]\n"
+    );
+}
+
+#[test]
+fn should_report_unmatched_patterns_together_with_violations() {
+    // Arrange
+    let fixture = dependency_fixture("unmatched-with-violation", "domain");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: first\n    kind: allowed\n    severity: error\n    from: ['crate::application', 'crate::aplication']\n    to: ['crate::domian']\n  - id: second\n    kind: forbidden\n    severity: error\n    from: ['crate::aplication']\n    to: ['crate::domian']\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check_with(&fixture, "bin", "json", &[]), 1);
+
+    // Assert
+    assert_eq!(report["decision"], "non-conformant");
+    assert_eq!(
+        report["unmatched_patterns"],
+        serde_json::json!([
+            {"rule_id": "first", "field": "from", "pattern": "crate::aplication"},
+            {"rule_id": "first", "field": "to", "pattern": "crate::domian"},
+            {"rule_id": "second", "field": "from", "pattern": "crate::aplication"},
+            {"rule_id": "second", "field": "to", "pattern": "crate::domian"},
+        ])
+    );
+}
+
+#[test]
+fn should_compare_patterns_with_modules_before_include_and_exclude() {
+    // Arrange
+    let fixture = dependency_fixture("unmatched-before-selection", "domain");
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: boundary\n    kind: forbidden\n    severity: error\n    from: ['crate::application']\n    to: ['crate::domain']\n",
+    );
+    let selection = [
+        "--include",
+        "crate::application",
+        "--include",
+        "crate::domain",
+        "--exclude",
+        "crate::domain",
+    ];
+
+    // Act
+    let mistyped = completed_json(
+        &run_check_with(&fixture, "bin", "json", &["--include", "crate::aplication"]),
+        0,
+    );
+    let excluded = completed_json(&run_check_with(&fixture, "bin", "json", &selection), 0);
+
+    // Assert
+    assert_eq!(mistyped["modules"], serde_json::json!([]));
+    assert_eq!(
+        mistyped["unmatched_patterns"],
+        serde_json::json!([{"field": "include", "pattern": "crate::aplication"}])
+    );
+    assert_eq!(excluded["unmatched_patterns"], serde_json::json!([]));
+}
+
+#[test]
+fn should_report_unmatched_options_for_resolved_attribution() {
+    // Arrange
+    let fixture = TempFixture::new("unmatched-resolved-attribution");
+    write_resolved_implementation_attribution(&fixture);
+    let args = [
+        "--include",
+        "crate",
+        "--include",
+        "crate::missing",
+        "--exclude",
+        "crate::absent",
+    ];
+
+    // Act
+    let report = completed_json(&run_resolved_attribution_check(&fixture, &args), 0);
+
+    // Assert
+    assert_eq!(report["schema_version"], "3");
+    assert_eq!(
+        report["unmatched_patterns"],
+        serde_json::json!([
+            {"field": "exclude", "pattern": "crate::absent"},
+            {"field": "include", "pattern": "crate::missing"},
+        ])
     );
 }

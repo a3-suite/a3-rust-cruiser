@@ -191,6 +191,7 @@ fn observe(
         module_declarations: observer.declarations,
         dependencies,
         excluded_scopes,
+        observed_module_ids: all_module_ids,
     };
     Ok((graph, observer.issues))
 }

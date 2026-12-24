@@ -3,15 +3,15 @@ mod model;
 mod normalized_sdd;
 mod pattern;
 
-pub(crate) use evaluation::{assess_policy_impact, decide, evaluate};
+pub(crate) use evaluation::{assess_policy_impact, decide, evaluate, find_unmatched_patterns};
 pub(crate) use model::{
     AnalysisContext, AnalysisIssue, AnalysisObservationOutcome, AnalysisProfile, BoundaryPolicy,
     BoundaryPolicyAssessment, BoundaryRule, BoundaryViolation, Dependency, DependencyKind,
     LoadedBoundaryPolicy, LogicalModule, ModuleDeclaration, NormalizedSddCoverage,
     NormalizedSddPolicy, NormalizedSddProvenance, NormalizedSddSourceArtifact,
     ObservedDependencyGraph, PolicyEvaluation, PolicyImpactOutcome, RuleKind,
-    ScopedComponentAttribution, Severity, SourceEvidence, TargetScope, ValidationDecision,
-    ValidationResult, ViolationKind,
+    ScopedComponentAttribution, Severity, SourceEvidence, TargetScope, UnmatchedPattern,
+    ValidationDecision, ValidationResult, ViolationKind,
 };
 #[cfg(test)]
 pub(crate) use model::{PolicyImpact, UnresolvedModuleAttribution};

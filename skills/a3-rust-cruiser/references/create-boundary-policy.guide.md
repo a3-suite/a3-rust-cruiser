@@ -49,10 +49,12 @@ rules:
 - `severity`: `error`または`warning`を指定する。どちらも違反があれば`non-conformant`になり、severityはレポート上の分類に使われる。
 - `dependency_kinds`: 依存種別を限定する場合だけ`import`、`re-export`、`path-reference`の配列を指定する。省略時は全種別を対象とする。
 - モジュールpatternの`*`は1階層、`**`は0階層以上に一致する。`crate::domain`はそのモジュールだけ、`crate::domain::**`は自身と子孫を対象にする。
-  - patternがどこにも一致しなくても、そのことは診断されない。誤記があると、`from`、`modules`、`forbidden`の`to`では違反を見逃し、`allowed`の`to`では、適用されるすべての`allowed`のどの`to`にも一致しない依存が違反になる。
+  - 観測したモジュールに一致しないpatternは、レポートの`unmatched_patterns`に出るが、判定と終了コードは変わらない。誤記があると、`from`、`modules`、`forbidden`の`to`では違反を見逃し、`allowed`の`to`では、適用されるすべての`allowed`のどの`to`にも一致しない依存が違反になる。
 
 ## 完了確認
 
 - 保存先、境界ルールの根拠、検証した解析コンテキストと判定を報告する。ファイル作成と境界検証の完了は分ける。
-- 各patternをJSONレポートと照合する。モジュールは`modules`の`id`、外部crateは`target_scope`が`external-crate`の`dependencies`の`target`と比べ、制限する依存元が漏れなく`from`に一致することも確認する。一致しないpatternは誤記か意図した記述かを確認し、誤記なら直して再検証する。
+- `unmatched_patterns`の各patternが誤記か、別のtarget・featureのモジュールなどを指す意図した記述かを確認し、誤記なら直して再検証する。`**::serde`のように外部crateだけに一致する`to`も、内部モジュールに一致しないため出る。
+- 先頭が`crate`、`*`、`**`でない`to`は、外部crateの指定とみなされ`unmatched_patterns`に出ない。`crate::`の書き忘れや誤記でないことを確認し、`target_scope`が`external-crate`の`dependencies`の`target`と照合する。
+- 制限する依存元が漏れなく`from`に一致することを、`modules`の`id`と照合する。
 - 入力エラーならYAMLと診断を照合する。`non-conformant`なら設計方針と実装の不一致を確認し、通過させるためだけにルールを緩めない。`indeterminate`や未実行を検証完了にしない。

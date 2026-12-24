@@ -43,7 +43,7 @@ JSONレポートが大きく、全文を出力として扱うと切り詰めら�
 | `indeterminate` と `analysis.normalized-attribution-unresolved` | `normalized_sdd_coverage`の`unresolved_modules`にあるreasonと観測ファイル、resolved-implementation-attributionの帰属 | 帰属の不足・競合はowner側で解消して再生成し、入力ファイルは編集しない。reasonがソースの未観測を示す場合は対象ソースと実行指定を確認し、どちらも正しければツールを修正候補にする |
 | `indeterminate` と `analysis.normalized-attribution-missing` | issueが示すモジュールID、それを端点に持つ`dependencies`、`modules`、include・exclude | 解析範囲から外れていれば実行指定を見直す。範囲内なのに`modules`にない場合はツールの観測を修正候補にする |
 | `indeterminate` と `analysis.unresolved-reference` | issueのreasonとevidenceが示す`crate`・`self`・`super`起点のパス、参照先の宣言、双方のfeature・cfg | 指定が意図した構成と異なれば実行指定を修正する。意図した構成で参照先がない・無効なら対象ソース、同じ構成でコンパイルできるならツールを修正候補にする |
-| `conformant` だが期待と異なる | package/target、include/exclude、policy scope、`normalized_sdd_coverage`、JSONの modules/dependencies | 対象範囲や定義が誤っていれば入力定義を修正し、同一の正しい入力を最小fixtureでも誤判定するならツールを修正候補にする |
+| `conformant` だが期待と異なる | package/target、include/exclude、policy scope、`unmatched_patterns`、`normalized_sdd_coverage`、JSONの modules/dependencies | 対象範囲や定義が誤っていれば入力定義を修正し、同一の正しい入力を最小fixtureでも誤判定するならツールを修正候補にする |
 | 終了コードと `decision` の不一致、JSON schema・orderingの破損 | CLI report、終了コード契約、同一入力の再実行結果 | ツールまたは公開契約の不整合。policy入力の変更で隠さない |
 
 各問題は、次の形式で報告する。
@@ -70,4 +70,5 @@ JSONレポートが大きく、全文を出力として扱うと切り詰めら�
 - `source-union` profile は、対象プロジェクトが非コンパイル経路を含むソース集合の解析を明示的に求める場合だけ使用する。
 - `--policy`と`--resolved-implementation-attribution`は相互排他とする。
 - `--exclude` によって消えた依存は検証対象外であり、依存が存在しないことの証拠にはならない。
+- `unmatched_patterns` があれば、誤記か、この解析コンテキストにないモジュールや外部 crate を指す意図した記述かを確認して報告する。`**::serde` のような `to` は、外部依存に一致していても、内部モジュールに一致しなければ出る。先頭が `crate`、`*`、`**` でない `to` は、誤記でも出ない。`--include` の誤記では、解析対象が空のまま `conformant` になり得る。
 - 空の `violations` だけを見て適合と判断せず、必ず `decision` と `analysis_issues` を確認する。

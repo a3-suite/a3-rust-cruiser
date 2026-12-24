@@ -28,6 +28,7 @@ requirements:
       - BoundaryPolicyのruleは指定した依存種別の依存だけに適用し、指定を省略した場合はすべての依存種別に適用する
       - YAML BoundaryPolicyまたはowner生成済みresolved-implementation-attributionから検証条件を一意に取得でき、解決済みcomponent・scope帰属に基づく未宣言依存と循環依存を禁止できる
       - 解析対象の包含条件と明示的な除外条件を指定でき、除外した範囲を結果から確認できる
+      - 検証条件、包含条件、除外条件に指定した論理モジュールのpattern（先頭のsegmentから外部crateの指定とみなす依存先を除く）のうち、観測した論理モジュールのどれにも一致しないものを、適合性判断を変えずに結果から確認できる
       - 外部crate参照を内部論理モジュール境界の評価対象と区別できる
       - compilation profileではmacro展開、cfg評価または名前解決の限界により境界判定へ影響する依存を観測できない場合は解析未完了として扱う
       - source-union profileではsourceに記述された全cfg分岐の依存を和集合として観測し、macroまたはattribute展開だけが生成する依存を観測範囲外とする一方、明示的な内部参照を解決できない場合は解析未完了として扱う
