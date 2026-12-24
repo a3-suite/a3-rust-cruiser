@@ -2415,6 +2415,34 @@ fn should_unsupported_analysis_context_is_indeterminate() {
 }
 
 #[test]
+fn should_reference_to_a_disabled_optional_dependency_is_indeterminate() {
+    for (source, reason) in [
+        (
+            "use optional_dep::Value;\nfn main() {}\n",
+            "unable to resolve use path optional_dep::Value",
+        ),
+        (
+            "fn main() { optional_dep::run(); }\n",
+            "unable to resolve path optional_dep::run",
+        ),
+    ] {
+        // Arrange
+        let fixture = policy_sensitive_fixture("disabled-optional-dependency");
+        fixture.write_manifest(
+            "[dependencies]\noptional-dep = { version = \"1\", optional = true }\n",
+        );
+        fixture.write("src/main.rs", source);
+
+        // Act
+        let report = completed_json(&run_check(&fixture, "json"), 2);
+
+        // Assert
+        assert_issue(&report, "analysis.unsupported-analysis-context");
+        assert_eq!(report["analysis_issues"][0]["reason"], reason);
+    }
+}
+
+#[test]
 fn should_missing_target_required_feature_is_indeterminate() {
     // Arrange
     let fixture = policy_sensitive_fixture("missing-target-feature");

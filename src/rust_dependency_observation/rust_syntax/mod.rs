@@ -24,4 +24,4 @@ pub(super) use module_index::{
     public_item_names, public_use_bindings, syn_path_segments, use_aliases,
 };
 pub(super) use use_tree::use_leaves;
-pub(super) use visitor::{ObservedPath, PathVisitor, ScopedUse};
+pub(super) use visitor::{ObservedPath, PathVisitor};

@@ -1,4 +1,4 @@
-use std::{collections::BTreeSet, path::Path};
+use std::collections::BTreeSet;
 
 use proc_macro2::LineColumn;
 use syn::spanned::Spanned;
@@ -8,9 +8,9 @@ use syn::{Item, ItemUse};
 use super::super::{
     cfg_context::CfgDecision,
     rust_syntax::{
-        ObservedPath, PathVisitor, ScopedUse, declared_macro_bindings, is_crate_visible,
-        known_language_name, known_prelude_name, local_macro_safety_bindings, path_to_string,
-        syn_path_segments, use_leaves,
+        ObservedPath, PathVisitor, declared_macro_bindings, is_crate_visible, known_language_name,
+        known_prelude_name, local_macro_safety_bindings, path_to_string, syn_path_segments,
+        use_leaves,
     },
 };
 use super::{
@@ -30,112 +30,27 @@ impl Observer {
         index: &CrateIndex<'_>,
         analysis_profile: AnalysisProfile,
     ) -> (Vec<Dependency>, Vec<AnalysisIssue>) {
-        let Some(record) = self.records.get(record_id) else {
-            return (Vec::new(), Vec::new());
-        };
         let mut dependencies = Vec::new();
         let mut issues = Vec::new();
+        let Some(record) = self.records.get(record_id) else {
+            return (dependencies, issues);
+        };
         for variant in &record.variants {
-            self.collect_variant_dependencies(
-                &record.id,
-                variant,
-                selected,
+            let mut collector = DependencyCollector {
+                observer: self,
                 index,
+                selected,
                 analysis_profile,
-                &mut dependencies,
-                &mut issues,
-            );
+                source_id: &record.id,
+                variant,
+                dependencies: Vec::new(),
+                issues: Vec::new(),
+            };
+            collector.collect();
+            dependencies.append(&mut collector.dependencies);
+            issues.append(&mut collector.issues);
         }
         (dependencies, issues)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn collect_variant_dependencies(
-        &self,
-        source_id: &str,
-        variant: &ModuleVariant,
-        selected: &BTreeSet<String>,
-        index: &CrateIndex<'_>,
-        analysis_profile: AnalysisProfile,
-        dependencies: &mut Vec<Dependency>,
-        issues: &mut Vec<AnalysisIssue>,
-    ) {
-        self.collect_top_level_use_dependencies(
-            source_id,
-            variant,
-            selected,
-            index,
-            analysis_profile,
-            dependencies,
-            issues,
-        );
-        let visitor = self.observe_variant(variant, index, analysis_profile);
-        let PathVisitor {
-            paths,
-            scoped_uses,
-            strict_path_spans,
-            macro_spans,
-            cfg_spans,
-            ..
-        } = visitor;
-        self.collect_scoped_use_dependencies(
-            source_id,
-            variant,
-            &scoped_uses,
-            selected,
-            index,
-            analysis_profile,
-            dependencies,
-            issues,
-        );
-        if analysis_profile == AnalysisProfile::Compilation {
-            self.append_visitor_issues(source_id, &variant.path, macro_spans, cfg_spans, issues);
-        }
-        self.collect_observed_path_dependencies(
-            source_id,
-            variant,
-            paths,
-            strict_path_spans,
-            selected,
-            index,
-            analysis_profile,
-            dependencies,
-            issues,
-        );
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn collect_top_level_use_dependencies(
-        &self,
-        source_id: &str,
-        variant: &ModuleVariant,
-        selected: &BTreeSet<String>,
-        index: &CrateIndex<'_>,
-        analysis_profile: AnalysisProfile,
-        dependencies: &mut Vec<Dependency>,
-        issues: &mut Vec<AnalysisIssue>,
-    ) {
-        let top_level_scope = ResolutionScope {
-            aliases: &variant.use_aliases,
-            glob_imports: &variant.glob_imports,
-        };
-        for item in &variant.ast.items {
-            if let Item::Use(use_item) = item
-                && self.cfg_context.evaluate_attributes(&use_item.attrs) != CfgDecision::Inactive
-            {
-                let (use_dependencies, use_issues) = self.collect_use(
-                    source_id,
-                    variant,
-                    use_item,
-                    &top_level_scope,
-                    selected,
-                    index,
-                    analysis_profile,
-                );
-                dependencies.extend(use_dependencies);
-                issues.extend(use_issues);
-            }
-        }
     }
 
     fn observe_variant<'a>(
@@ -181,443 +96,378 @@ impl Observer {
         visitor.visit_file(&variant.ast);
         visitor
     }
+}
 
-    #[allow(clippy::too_many_arguments)]
-    fn collect_scoped_use_dependencies(
-        &self,
-        source_id: &str,
-        variant: &ModuleVariant,
-        scoped_uses: &[ScopedUse],
-        selected: &BTreeSet<String>,
-        index: &CrateIndex<'_>,
-        analysis_profile: AnalysisProfile,
-        dependencies: &mut Vec<Dependency>,
-        issues: &mut Vec<AnalysisIssue>,
-    ) {
-        for scoped_use in scoped_uses {
-            let scoped_scope = ResolutionScope {
-                aliases: &scoped_use.aliases,
-                glob_imports: &scoped_use.glob_imports,
-            };
-            let (use_dependencies, use_issues) = self.collect_use(
-                source_id,
-                variant,
+/// Collects what one variant of a module depends on.
+struct DependencyCollector<'a> {
+    observer: &'a Observer,
+    index: &'a CrateIndex<'a>,
+    selected: &'a BTreeSet<String>,
+    analysis_profile: AnalysisProfile,
+    source_id: &'a str,
+    variant: &'a ModuleVariant,
+    dependencies: Vec<Dependency>,
+    issues: Vec<AnalysisIssue>,
+}
+
+/// One reference to resolve, with what its dependencies and issues report about it.
+struct ReferenceSite<'a> {
+    path: &'a [String],
+    reported_path: &'a [String],
+    absolute_external: bool,
+    scope: &'a ResolutionScope<'a>,
+    kind: DependencyKind,
+    evidence: SourceEvidence,
+}
+
+impl DependencyCollector<'_> {
+    fn collect(&mut self) {
+        let variant = self.variant;
+        let top_level_scope = ResolutionScope {
+            aliases: &variant.use_aliases,
+            glob_imports: &variant.glob_imports,
+        };
+        for item in &variant.ast.items {
+            if let Item::Use(use_item) = item
+                && self
+                    .observer
+                    .cfg_context
+                    .evaluate_attributes(&use_item.attrs)
+                    != CfgDecision::Inactive
+            {
+                self.collect_use(use_item, &top_level_scope);
+            }
+        }
+        let PathVisitor {
+            paths,
+            scoped_uses,
+            strict_path_spans,
+            macro_spans,
+            cfg_spans,
+            ..
+        } = self
+            .observer
+            .observe_variant(variant, self.index, self.analysis_profile);
+        for scoped_use in &scoped_uses {
+            self.collect_use(
                 &scoped_use.item,
-                &scoped_scope,
-                selected,
-                index,
-                analysis_profile,
+                &ResolutionScope {
+                    aliases: &scoped_use.aliases,
+                    glob_imports: &scoped_use.glob_imports,
+                },
             );
-            dependencies.extend(use_dependencies);
-            issues.extend(use_issues);
+        }
+        if self.analysis_profile == AnalysisProfile::Compilation {
+            self.push_visitor_issues(macro_spans, cfg_spans);
+        }
+        for observed_path in &paths {
+            self.collect_observed_path(observed_path, &strict_path_spans);
         }
     }
 
-    fn append_visitor_issues(
-        &self,
-        source_id: &str,
-        path: &Path,
-        macro_spans: Vec<LineColumn>,
-        cfg_spans: Vec<LineColumn>,
-        issues: &mut Vec<AnalysisIssue>,
-    ) {
+    fn push_visitor_issues(&mut self, macro_spans: Vec<LineColumn>, cfg_spans: Vec<LineColumn>) {
         for macro_span in macro_spans {
-            issues.push(AnalysisIssue::unresolved_dependency_candidate(
-                "analysis.unsupported-macro-expansion",
-                "macro expansion is outside the MVP observer boundary",
-                format!("{source_id}:{}", macro_span.line),
-                source_id.to_owned(),
-                self.evidence(path, macro_span),
-                Vec::new(),
-                DependencyKind::ALL.to_vec(),
-            ));
+            self.issues
+                .push(AnalysisIssue::unresolved_dependency_candidate(
+                    "analysis.unsupported-macro-expansion",
+                    "macro expansion is outside the MVP observer boundary",
+                    format!("{}:{}", self.source_id, macro_span.line),
+                    self.source_id.to_owned(),
+                    self.evidence(macro_span),
+                    Vec::new(),
+                    DependencyKind::ALL.to_vec(),
+                ));
         }
         for cfg_span in cfg_spans {
-            issues.push(AnalysisIssue::analysis_context_unresolved(
+            self.issues.push(AnalysisIssue::analysis_context_unresolved(
                 "analysis.unsupported-analysis-context",
                 "cfg and feature conditions are not evaluated by the MVP observer",
-                format!("{source_id}:{}", cfg_span.line),
-                Some(source_id.to_owned()),
-                Some(self.evidence(path, cfg_span)),
+                format!("{}:{}", self.source_id, cfg_span.line),
+                Some(self.source_id.to_owned()),
+                Some(self.evidence(cfg_span)),
                 DependencyKind::ALL.to_vec(),
             ));
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn collect_observed_path_dependencies(
-        &self,
-        source_id: &str,
-        variant: &ModuleVariant,
-        paths: Vec<ObservedPath>,
-        strict_path_spans: Vec<LineColumn>,
-        selected: &BTreeSet<String>,
-        index: &CrateIndex<'_>,
-        analysis_profile: AnalysisProfile,
-        dependencies: &mut Vec<Dependency>,
-        issues: &mut Vec<AnalysisIssue>,
-    ) {
-        for observed_path in paths {
-            let evidence_span = observed_path.evidence_span;
-            let requires_complete_resolution = observed_path.requires_complete_resolution;
-            let path = observed_path.path;
-            let strict_single_segment = strict_path_spans.contains(&path.span().start());
-            let path_segments = syn_path_segments(&path);
-            if path_segments
-                .first()
-                .is_some_and(|first| observed_path.local_bindings.contains(first))
-            {
-                if requires_complete_resolution && analysis_profile == AnalysisProfile::Compilation
-                {
-                    issues.push(AnalysisIssue::unresolved_dependency_candidate(
-                        "analysis.unsupported-name-resolution",
-                        format!(
-                            "unable to resolve attribute path {} because its root is shadowed",
-                            path_to_string(&path_segments)
-                        ),
-                        source_id,
-                        source_id.to_owned(),
-                        self.evidence(&variant.path, evidence_span),
-                        Vec::new(),
-                        vec![DependencyKind::PathReference],
-                    ));
-                }
-                continue;
-            }
-            let observed_scope = ResolutionScope {
-                aliases: &observed_path.aliases,
-                glob_imports: &observed_path.glob_imports,
-            };
-            let resolver = PathResolver::new(index, &self.exported_items);
-            let mut resolution = resolver.resolve_path(
-                source_id,
-                variant,
-                &observed_scope,
-                &path_segments,
-                path.leading_colon.is_some(),
-            );
-            if let Some(issue) = self.settle_root_ambiguity(
-                &mut resolution,
-                analysis_profile,
-                source_id,
-                self.evidence(&variant.path, evidence_span),
-                &path_segments,
-                DependencyKind::PathReference,
-            ) {
-                issues.push(issue);
-                continue;
-            }
-            let resolved = resolution.targets;
-            let may_reference_internal = resolver.may_reference_internal_module(
-                source_id,
-                &observed_path.aliases,
-                &observed_path.glob_imports,
-                &path_segments,
-                0,
-            );
-            if resolved.is_empty()
-                && path_segments.first().is_some_and(|first| {
-                    known_language_name(first)
-                        || (!variant.no_implicit_prelude && known_prelude_name(first))
-                })
-                && (!requires_complete_resolution || !may_reference_internal)
-            {
-                continue;
-            }
-            if resolved.is_empty() {
-                let explicit_relative_path = matches!(
-                    path_segments.first().map(String::as_str),
-                    Some("crate" | "self" | "super")
-                );
-                let requires_complete_resolution = analysis_profile == AnalysisProfile::Compilation
-                    && (requires_complete_resolution
-                        || path_segments.len() > 1
-                        || strict_single_segment);
-                if explicit_relative_path || requires_complete_resolution || may_reference_internal
-                {
-                    let code = if path_segments
-                        .first()
-                        .is_some_and(|first| self.context_dependent_crates.contains(first))
-                    {
-                        "analysis.unsupported-analysis-context"
-                    } else if explicit_relative_path {
-                        "analysis.unresolved-reference"
-                    } else {
-                        "analysis.unsupported-name-resolution"
-                    };
-                    let reason =
-                        format!("unable to resolve path {}", path_to_string(&path_segments));
-                    let evidence = self.evidence(&variant.path, evidence_span);
-                    let candidate_targets = resolver.candidate_targets_for_path(
-                        source_id,
-                        variant,
-                        &observed_scope,
-                        &path_segments,
-                        path.leading_colon.is_some(),
-                    );
-                    if code == "analysis.unsupported-analysis-context" {
-                        issues.push(AnalysisIssue::analysis_context_unresolved(
-                            code,
-                            reason,
-                            source_id,
-                            Some(source_id.to_owned()),
-                            Some(evidence),
-                            vec![DependencyKind::PathReference],
-                        ));
-                    } else {
-                        issues.push(AnalysisIssue::unresolved_dependency_candidate(
-                            code,
-                            reason,
-                            source_id,
-                            source_id.to_owned(),
-                            evidence,
-                            candidate_targets,
-                            vec![DependencyKind::PathReference],
-                        ));
-                    }
-                }
-                continue;
-            }
-            let declared_item_shadow = requires_complete_resolution
-                && path_segments.len() > 1
-                && path.leading_colon.is_none()
-                // A same-module item is ambiguous only when it hides a prelude, language, or crate name.
-                && path_segments.first().is_some_and(|first| {
-                    !matches!(first.as_str(), "crate" | "self" | "super")
-                        && !observed_path.aliases.contains_key(first)
-                        && variant.declared_items.contains(first)
-                        && (known_language_name(first)
-                            || (!variant.no_implicit_prelude && known_prelude_name(first))
-                            || index.crate_names.contains(first))
-                })
-                && resolved.iter().all(|(target, scope)| {
-                    *scope == TargetScope::InternalModule && target == source_id
-                });
-            let mut distinct_resolutions = resolved.clone();
-            distinct_resolutions.sort_by(|left, right| {
-                left.0.cmp(&right.0).then_with(|| {
-                    let rank = |scope| match scope {
-                        TargetScope::InternalModule => 0,
-                        TargetScope::ExternalCrate => 1,
-                    };
-                    rank(left.1).cmp(&rank(right.1))
-                })
-            });
-            distinct_resolutions.dedup();
-            if requires_complete_resolution
-                && analysis_profile == AnalysisProfile::Compilation
-                && (declared_item_shadow || distinct_resolutions.len() > 1)
-            {
-                let candidate_targets = distinct_resolutions
-                    .iter()
-                    .filter_map(|(target, scope)| {
-                        (*scope == TargetScope::InternalModule && target != source_id)
-                            .then_some(target.clone())
-                    })
-                    .collect();
-                issues.push(AnalysisIssue::unresolved_dependency_candidate(
-                    "analysis.unsupported-name-resolution",
-                    format!(
-                        "unable to prove a unique resolution for attribute path {}",
-                        path_to_string(&path_segments)
-                    ),
-                    source_id,
-                    source_id.to_owned(),
-                    self.evidence(&variant.path, evidence_span),
-                    candidate_targets,
-                    vec![DependencyKind::PathReference],
-                ));
-                continue;
-            }
-            let kind = DependencyKind::PathReference;
-            let evidence = self.evidence(&variant.path, evidence_span);
-            for (target, scope) in resolved {
-                if scope == TargetScope::InternalModule && target == source_id {
-                    continue;
-                }
-                if scope == TargetScope::InternalModule && !selected.contains(&target) {
-                    continue;
-                }
-                dependencies.push(Dependency {
-                    candidate_id: candidate_id(source_id, &target, kind, &evidence),
-                    source: source_id.to_owned(),
-                    target,
-                    kind,
-                    target_scope: scope,
-                    evidence: evidence.clone(),
-                });
-            }
-        }
-    }
-
-    /// Reports a path whose root an alias of unknown namespace and an internal glob may both bind,
-    /// with every internal candidate; source-union observes all of them instead.
-    #[allow(clippy::too_many_arguments)]
-    fn settle_root_ambiguity(
-        &self,
-        resolution: &mut Resolution,
-        analysis_profile: AnalysisProfile,
-        source_id: &str,
-        evidence: SourceEvidence,
-        path: &[String],
-        kind: DependencyKind,
-    ) -> Option<AnalysisIssue> {
-        let ambiguous = std::mem::take(&mut resolution.ambiguous_root_targets);
-        if ambiguous.is_empty() {
-            return None;
-        }
-        if analysis_profile != AnalysisProfile::Compilation {
-            resolution.targets.extend(
-                ambiguous
-                    .into_iter()
-                    .map(|target| (target, TargetScope::InternalModule)),
-            );
-            return None;
-        }
-        let mut candidate_targets = resolution
-            .targets
-            .iter()
-            .filter(|(_, scope)| *scope == TargetScope::InternalModule)
-            .map(|(target, _)| target.clone())
-            .chain(ambiguous)
-            .filter(|target| target != source_id)
-            .collect::<Vec<_>>();
-        candidate_targets.sort();
-        candidate_targets.dedup();
-        Some(AnalysisIssue::unresolved_dependency_candidate(
-            "analysis.unsupported-name-resolution",
-            format!(
-                "unable to prove a unique resolution for path {}",
-                path_to_string(path)
-            ),
-            source_id,
-            source_id.to_owned(),
-            evidence,
-            candidate_targets,
-            vec![kind],
-        ))
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn collect_use(
-        &self,
-        source_id: &str,
-        source_variant: &ModuleVariant,
-        use_item: &ItemUse,
-        resolution_scope: &ResolutionScope<'_>,
-        selected: &BTreeSet<String>,
-        index: &CrateIndex<'_>,
-        analysis_profile: AnalysisProfile,
-    ) -> (Vec<Dependency>, Vec<AnalysisIssue>) {
-        let mut dependencies = Vec::new();
-        let mut issues = Vec::new();
+    fn collect_use(&mut self, use_item: &ItemUse, scope: &ResolutionScope<'_>) {
         let kind = if is_crate_visible(&use_item.vis) {
             DependencyKind::ReExport
         } else {
             DependencyKind::Import
         };
+        let resolver = PathResolver::new(self.index, &self.observer.exported_items).for_imports();
         for leaf in use_leaves(&use_item.tree) {
             let path = leaf.resolution_path();
-            let reported_path = leaf.reported_path();
-            if path.len() == 1 && source_variant.local_macro_bindings.contains(&path[0]) {
+            if path.len() == 1 && self.variant.local_macro_bindings.contains(&path[0]) {
                 continue;
             }
-            let resolver = PathResolver::new(index, &self.exported_items).for_imports();
-            let mut resolution = resolver.resolve_path(
-                source_id,
-                source_variant,
-                resolution_scope,
-                &path,
-                use_item.leading_colon.is_some(),
-            );
-            if let Some(issue) = self.settle_root_ambiguity(
-                &mut resolution,
-                analysis_profile,
-                source_id,
-                self.evidence(&source_variant.path, use_item.span().start()),
-                &reported_path,
+            let site = ReferenceSite {
+                path: &path,
+                reported_path: &leaf.reported_path(),
+                absolute_external: use_item.leading_colon.is_some(),
+                scope,
                 kind,
-            ) {
-                issues.push(issue);
+                evidence: self.evidence(use_item.span().start()),
+            };
+            let Some(mut targets) = self.resolve(&resolver, &site) else {
                 continue;
-            }
-            let mut resolved = resolution.targets;
-            if resolved.is_empty()
+            };
+            if targets.is_empty()
                 && let Some(first) = path
                     .first()
-                    .filter(|first| index.crate_names.contains(first))
+                    .filter(|first| self.index.crate_names.contains(first))
             {
-                resolved.push((first.clone(), TargetScope::ExternalCrate));
+                targets.push((first.clone(), TargetScope::ExternalCrate));
             }
-            if resolved.is_empty() {
-                let explicit_relative_path = matches!(
-                    path.first().map(String::as_str),
-                    Some("crate" | "self" | "super")
-                );
-                let code = if path
-                    .first()
-                    .is_some_and(|first| self.context_dependent_crates.contains(first))
-                {
-                    "analysis.unsupported-analysis-context"
-                } else if explicit_relative_path {
-                    "analysis.unresolved-reference"
-                } else {
-                    "analysis.unsupported-name-resolution"
-                };
-                let reason = format!(
-                    "unable to resolve use path {}",
-                    path_to_string(&reported_path)
-                );
-                let evidence = self.evidence(&source_variant.path, use_item.span().start());
-                let candidate_targets = resolver.candidate_targets_for_path(
-                    source_id,
-                    source_variant,
-                    resolution_scope,
-                    &path,
-                    use_item.leading_colon.is_some(),
-                );
-                if code == "analysis.unsupported-analysis-context" {
-                    issues.push(AnalysisIssue::analysis_context_unresolved(
-                        code,
-                        reason,
-                        source_id,
-                        Some(source_id.to_owned()),
-                        Some(evidence),
-                        vec![kind],
-                    ));
-                } else {
-                    issues.push(AnalysisIssue::unresolved_dependency_candidate(
-                        code,
-                        reason,
-                        source_id,
-                        source_id.to_owned(),
-                        evidence,
-                        candidate_targets,
-                        vec![kind],
-                    ));
-                }
-                continue;
-            }
-            let evidence = self.evidence(&source_variant.path, use_item.span().start());
-            for (target, scope) in resolved {
-                if scope == TargetScope::InternalModule && target == source_id {
-                    continue;
-                }
-                if scope == TargetScope::InternalModule && !selected.contains(&target) {
-                    continue;
-                }
-                dependencies.push(Dependency {
-                    candidate_id: candidate_id(source_id, &target, kind, &evidence),
-                    source: source_id.to_owned(),
-                    target,
-                    kind,
-                    target_scope: scope,
-                    evidence: evidence.clone(),
-                });
+            if targets.is_empty() {
+                self.push_unresolved(&resolver, &site, "use path");
+            } else {
+                self.push_dependencies(&site, targets);
             }
         }
-        (dependencies, issues)
     }
+
+    fn collect_observed_path(
+        &mut self,
+        observed_path: &ObservedPath,
+        strict_path_spans: &[LineColumn],
+    ) {
+        let compilation = self.analysis_profile == AnalysisProfile::Compilation;
+        let is_attribute_path = observed_path.requires_complete_resolution;
+        let path = &observed_path.path;
+        let segments = syn_path_segments(path);
+        let Some(first) = segments.first() else {
+            return;
+        };
+        let scope = ResolutionScope {
+            aliases: &observed_path.aliases,
+            glob_imports: &observed_path.glob_imports,
+        };
+        let site = ReferenceSite {
+            path: &segments,
+            reported_path: &segments,
+            absolute_external: path.leading_colon.is_some(),
+            scope: &scope,
+            kind: DependencyKind::PathReference,
+            evidence: self.evidence(observed_path.evidence_span),
+        };
+        if observed_path.local_bindings.contains(first) {
+            if is_attribute_path && compilation {
+                self.push_unsupported_name(
+                    &site,
+                    format!(
+                        "unable to resolve attribute path {} because its root is shadowed",
+                        path_to_string(&segments)
+                    ),
+                    Vec::new(),
+                );
+            }
+            return;
+        }
+        let resolver = PathResolver::new(self.index, &self.observer.exported_items);
+        let Some(targets) = self.resolve(&resolver, &site) else {
+            return;
+        };
+        let names_language_or_prelude = known_language_name(first)
+            || (!self.variant.no_implicit_prelude && known_prelude_name(first));
+        if targets.is_empty() {
+            let may_reference_internal = resolver.may_reference_internal_module(
+                self.source_id,
+                scope.aliases,
+                scope.glob_imports,
+                &segments,
+                0,
+            );
+            if names_language_or_prelude && (!is_attribute_path || !may_reference_internal) {
+                return;
+            }
+            let requires_resolution = compilation
+                && (is_attribute_path
+                    || segments.len() > 1
+                    || strict_path_spans.contains(&path.span().start()));
+            if starts_relative_path(first) || requires_resolution || may_reference_internal {
+                self.push_unresolved(&resolver, &site, "path");
+            }
+            return;
+        }
+        if is_attribute_path && compilation {
+            // A same-module item is ambiguous only when it hides a prelude, language, or crate name.
+            let declared_item_shadow = segments.len() > 1
+                && !site.absolute_external
+                && !starts_relative_path(first)
+                && !scope.aliases.contains_key(first)
+                && self.variant.declared_items.contains(first)
+                && (names_language_or_prelude || self.index.crate_names.contains(first))
+                && targets.iter().all(|(target, scope)| {
+                    *scope == TargetScope::InternalModule && target == self.source_id
+                });
+            if declared_item_shadow || targets.iter().any(|target| *target != targets[0]) {
+                let candidates = self.other_modules(&targets);
+                self.push_unsupported_name(
+                    &site,
+                    format!(
+                        "unable to prove a unique resolution for attribute path {}",
+                        path_to_string(&segments)
+                    ),
+                    candidates,
+                );
+                return;
+            }
+        }
+        self.push_dependencies(&site, targets);
+    }
+
+    /// The targets of `site`, unless an alias of unknown namespace and an internal glob may both
+    /// bind its root: that is reported with every internal candidate, while source-union observes
+    /// all of them.
+    fn resolve(
+        &mut self,
+        resolver: &PathResolver<'_>,
+        site: &ReferenceSite<'_>,
+    ) -> Option<Vec<(String, TargetScope)>> {
+        let Resolution {
+            mut targets,
+            ambiguous_root_targets,
+        } = resolver.resolve_path(
+            self.source_id,
+            self.variant,
+            site.scope,
+            site.path,
+            site.absolute_external,
+        );
+        if ambiguous_root_targets.is_empty() {
+            return Some(targets);
+        }
+        targets.extend(
+            ambiguous_root_targets
+                .into_iter()
+                .map(|target| (target, TargetScope::InternalModule)),
+        );
+        if self.analysis_profile != AnalysisProfile::Compilation {
+            return Some(targets);
+        }
+        let candidates = self.other_modules(&targets);
+        self.push_unsupported_name(
+            site,
+            format!(
+                "unable to prove a unique resolution for path {}",
+                path_to_string(site.reported_path)
+            ),
+            candidates,
+        );
+        None
+    }
+
+    /// The modules among `targets` other than the source itself.
+    fn other_modules(&self, targets: &[(String, TargetScope)]) -> Vec<String> {
+        targets
+            .iter()
+            .filter(|(target, scope)| {
+                *scope == TargetScope::InternalModule && target != self.source_id
+            })
+            .map(|(target, _)| target.clone())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect()
+    }
+
+    fn push_dependencies(&mut self, site: &ReferenceSite<'_>, targets: Vec<(String, TargetScope)>) {
+        for (target, target_scope) in targets {
+            if target_scope == TargetScope::InternalModule
+                && (target == self.source_id || !self.selected.contains(&target))
+            {
+                continue;
+            }
+            self.dependencies.push(Dependency {
+                candidate_id: candidate_id(self.source_id, &target, site.kind, &site.evidence),
+                source: self.source_id.to_owned(),
+                target,
+                kind: site.kind,
+                target_scope,
+                evidence: site.evidence.clone(),
+            });
+        }
+    }
+
+    fn push_unresolved(
+        &mut self,
+        resolver: &PathResolver<'_>,
+        site: &ReferenceSite<'_>,
+        description: &str,
+    ) {
+        let reason = format!(
+            "unable to resolve {description} {}",
+            path_to_string(site.reported_path)
+        );
+        let first = site.path.first();
+        if first.is_some_and(|first| self.observer.context_dependent_crates.contains(first)) {
+            self.issues.push(AnalysisIssue::analysis_context_unresolved(
+                "analysis.unsupported-analysis-context",
+                reason,
+                self.source_id,
+                Some(self.source_id.to_owned()),
+                Some(site.evidence.clone()),
+                vec![site.kind],
+            ));
+            return;
+        }
+        let code = if first.is_some_and(|first| starts_relative_path(first)) {
+            "analysis.unresolved-reference"
+        } else {
+            "analysis.unsupported-name-resolution"
+        };
+        let candidates = resolver.candidate_targets_for_path(
+            self.source_id,
+            self.variant,
+            site.scope,
+            site.path,
+            site.absolute_external,
+        );
+        self.push_unresolved_candidate(code, site, reason, candidates);
+    }
+
+    fn push_unsupported_name(
+        &mut self,
+        site: &ReferenceSite<'_>,
+        reason: String,
+        candidates: Vec<String>,
+    ) {
+        self.push_unresolved_candidate(
+            "analysis.unsupported-name-resolution",
+            site,
+            reason,
+            candidates,
+        );
+    }
+
+    fn push_unresolved_candidate(
+        &mut self,
+        code: &str,
+        site: &ReferenceSite<'_>,
+        reason: String,
+        candidates: Vec<String>,
+    ) {
+        self.issues
+            .push(AnalysisIssue::unresolved_dependency_candidate(
+                code,
+                reason,
+                self.source_id,
+                self.source_id.to_owned(),
+                site.evidence.clone(),
+                candidates,
+                vec![site.kind],
+            ));
+    }
+
+    fn evidence(&self, start: LineColumn) -> SourceEvidence {
+        self.observer.evidence(&self.variant.path, start)
+    }
+}
+
+/// Whether `first` starts a path that can only name something of this crate.
+fn starts_relative_path(first: &str) -> bool {
+    matches!(first, "crate" | "self" | "super")
 }
 
 fn candidate_id(
