@@ -4,7 +4,9 @@ use std::{
 };
 
 use super::super::{cargo_project, cfg_context::CfgContext};
-use super::{Observer, RustDependencyObserver, macro_expansion, path_resolution};
+use super::{
+    Observer, RustDependencyObserver, crate_index::CrateIndex, macro_expansion, path_resolution,
+};
 use crate::boundary_validation::{
     AnalysisContext, AnalysisIssue, AnalysisProfile, CruiserError, DependencyObserver,
     LogicalModule, ObservedDependencyGraph, Result, matches_pattern,
@@ -50,9 +52,7 @@ fn observe(
     let mut observer = Observer {
         project_root: project_root.to_path_buf(),
         cfg_context,
-        external_crates,
         context_dependent_crates,
-        self_crate_aliases: BTreeSet::new(),
         crate_macro_rules_names: BTreeSet::new(),
         records: BTreeMap::new(),
         exported_items: BTreeMap::new(),
@@ -64,16 +64,9 @@ fn observe(
         macro_expansion::expand_supported_item_macros(
             &mut observer.records,
             &observer.cfg_context,
-            &observer.external_crates,
+            &external_crates,
         );
     }
-    observer.self_crate_aliases = observer
-        .records
-        .get("crate")
-        .into_iter()
-        .flat_map(|record| record.variants.iter())
-        .flat_map(|variant| variant.self_crate_aliases.iter().cloned())
-        .collect();
     observer.crate_macro_rules_names = observer
         .records
         .values()
@@ -87,13 +80,8 @@ fn observe(
     );
 
     let all_module_ids: BTreeSet<String> = observer.records.keys().cloned().collect();
-    let exported_items = path_resolution::build_export_index(
-        &observer.records,
-        &observer.external_crates,
-        &observer.self_crate_aliases,
-        &all_module_ids,
-    );
-    observer.exported_items = exported_items;
+    let index = CrateIndex::new(&observer.records, external_crates);
+    observer.exported_items = path_resolution::build_export_index(&index);
     let excluded_scopes: Vec<String> = all_module_ids
         .iter()
         .filter(|id| {
@@ -123,12 +111,8 @@ fn observe(
         if !selected.contains(&record_id) {
             continue;
         }
-        let (record_dependencies, record_issues) = observer.collect_dependencies(
-            &record_id,
-            &selected,
-            &all_module_ids,
-            context.analysis_profile,
-        );
+        let (record_dependencies, record_issues) =
+            observer.collect_dependencies(&record_id, &selected, &index, context.analysis_profile);
         dependencies.extend(record_dependencies);
         observer.issues.extend(record_issues);
     }

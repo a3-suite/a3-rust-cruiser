@@ -19,7 +19,7 @@ fn invalid_boundary_policy_input(message: impl Into<String>) -> CruiserError {
     CruiserError::InvalidInput(format!("invalid boundary policy input: {}", message.into()))
 }
 
-pub(super) fn prepare(path: &Path) -> Result<String> {
+pub(super) fn read(path: &Path) -> Result<String> {
     std::fs::read_to_string(path).map_err(|error| {
         CruiserError::io(
             format!("resolved implementation attribution {}", path.display()),
@@ -36,25 +36,7 @@ fn parse(content: &str) -> Result<ResolvedImplementationAttributionDto> {
     Ok(attribution)
 }
 
-#[cfg(test)]
-pub(super) fn finalize(content: String, project_root: &Path) -> Result<LoadedBoundaryPolicy> {
-    finalize_inner(&content, project_root)
-}
-
-pub(super) fn finalize_with_source_path(
-    content: String,
-    source_path: &Path,
-    project_root: &Path,
-) -> Result<LoadedBoundaryPolicy> {
-    finalize_inner(&content, project_root).map_err(|error| {
-        error.with_context(format!(
-            "resolved implementation attribution {}",
-            source_path.display()
-        ))
-    })
-}
-
-fn finalize_inner(content: &str, project_root: &Path) -> Result<LoadedBoundaryPolicy> {
+pub(super) fn load(content: &str, project_root: &Path) -> Result<LoadedBoundaryPolicy> {
     let attribution = parse(content)?;
 
     let mut file_attributions = BTreeMap::new();
@@ -463,7 +445,7 @@ struct ContractRefDto {
 mod tests {
     use std::path::Path;
 
-    use super::finalize;
+    use super::load;
     use crate::boundary_validation::{
         BoundaryPolicyAssessment, LoadedBoundaryPolicy, NormalizedSddPolicy, Result,
     };
@@ -634,9 +616,9 @@ mod tests {
         assert!(result.is_err());
     }
 
-    /// An empty file table keeps `finalize` from reading the project root.
+    /// An empty file table keeps `load` from reading the project root.
     fn load_without_files(content: String) -> Result<LoadedBoundaryPolicy> {
-        finalize(content, Path::new("unused-project-root"))
+        load(&content, Path::new("unused-project-root"))
     }
 
     fn envelope_without_files() -> String {

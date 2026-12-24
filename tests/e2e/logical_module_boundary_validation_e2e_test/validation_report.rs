@@ -778,6 +778,26 @@ fn should_serde_function_path_with_shadowed_prelude_is_indeterminate() {
 }
 
 #[test]
+fn should_serde_function_path_with_shadowed_crate_name_is_indeterminate() {
+    for (root_item, name) in [("", "core"), ("extern crate core as imp;", "imp")] {
+        // Arrange
+        let fixture = policy_sensitive_fixture("serde-shadowed-crate-path");
+        fixture.write(
+            "src/main.rs",
+            &format!(
+                "{root_item}\nmod user {{ struct {name}; struct Model {{ #[serde(skip_serializing_if = \"{name}::is_none\")] value: usize }} }}\nfn main() {{}}\n"
+            ),
+        );
+
+        // Act
+        let report = completed_json(&run_check(&fixture, "json"), 2);
+
+        // Assert
+        assert_issue(&report, "analysis.unsupported-name-resolution");
+    }
+}
+
+#[test]
 fn should_serde_function_path_without_implicit_prelude_is_indeterminate() {
     // Arrange
     let fixture = policy_sensitive_fixture("serde-no-implicit-prelude-path");

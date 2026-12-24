@@ -13,41 +13,29 @@ use crate::boundary_evaluation::{
 use super::{CruiserError, Result};
 
 pub trait BoundaryPolicyLoader {
-    fn prepare(&self, input: &BoundaryPolicyInput) -> Result<PreparedBoundaryPolicy>;
-
-    fn finalize(
+    fn load(
         &self,
-        prepared: PreparedBoundaryPolicy,
+        input: &BoundaryPolicyInput,
         project_root: &Path,
     ) -> Result<LoadedBoundaryPolicy>;
-}
-
-pub(crate) enum PreparedBoundaryPolicy {
-    Yaml {
-        policy: BoundaryPolicy,
-        path: PathBuf,
-    },
-    ResolvedImplementationAttribution {
-        content: String,
-        path: PathBuf,
-    },
-}
-
-impl PreparedBoundaryPolicy {
-    fn source_context(&self) -> String {
-        match self {
-            Self::Yaml { path, .. } => format!("boundary policy {}", path.display()),
-            Self::ResolvedImplementationAttribution { path, .. } => {
-                format!("resolved implementation attribution {}", path.display())
-            }
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BoundaryPolicyInput {
     Yaml { path: PathBuf },
     ResolvedImplementationAttribution { path: PathBuf },
+}
+
+impl BoundaryPolicyInput {
+    /// Names the input in the errors about its content.
+    pub(crate) fn source_context(&self) -> String {
+        match self {
+            Self::Yaml { path } => format!("boundary policy {}", path.display()),
+            Self::ResolvedImplementationAttribution { path } => {
+                format!("resolved implementation attribution {}", path.display())
+            }
+        }
+    }
 }
 
 pub trait DependencyObserver {
@@ -77,15 +65,12 @@ where
             "package, target, and target_triple are required".to_owned(),
         ));
     }
-    let prepared = policy_loader.prepare(policy_input)?;
-    let source_context = prepared.source_context();
-    let loaded = policy_loader.finalize(prepared, project_root)?;
     let LoadedBoundaryPolicy {
         mut policy,
         mut analysis_issues,
         assessment,
-    } = loaded;
-    validate_policy(&policy).map_err(|error| error.with_context(source_context.clone()))?;
+    } = policy_loader.load(policy_input, project_root)?;
+    validate_policy(&policy).map_err(|error| error.with_context(policy_input.source_context()))?;
     validate_module_patterns(&context.include)?;
     validate_module_patterns(&context.exclude)?;
     let (graph, observation_issues) = observer.observe(project_root, context)?;
@@ -233,7 +218,7 @@ fn is_kebab_case(value: &str) -> bool {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{BoundaryPolicyLoader, DependencyObserver, PreparedBoundaryPolicy, validate};
+    use super::{BoundaryPolicyLoader, DependencyObserver, validate};
     use crate::boundary_validation::{
         AnalysisContext, AnalysisIssue, BoundaryPolicy, BoundaryPolicyAssessment, CruiserError,
         LoadedBoundaryPolicy, ObservedDependencyGraph, Result, ValidationDecision,
@@ -242,23 +227,13 @@ mod tests {
     struct StubPolicyLoader;
 
     impl BoundaryPolicyLoader for StubPolicyLoader {
-        fn prepare(&self, _input: &super::BoundaryPolicyInput) -> Result<PreparedBoundaryPolicy> {
-            Ok(PreparedBoundaryPolicy::Yaml {
-                policy: BoundaryPolicy { rules: Vec::new() },
-                path: "unused-policy.yaml".into(),
-            })
-        }
-
-        fn finalize(
+        fn load(
             &self,
-            prepared: PreparedBoundaryPolicy,
+            _input: &super::BoundaryPolicyInput,
             _project_root: &std::path::Path,
         ) -> Result<LoadedBoundaryPolicy> {
-            let PreparedBoundaryPolicy::Yaml { policy, .. } = prepared else {
-                panic!("stub policy loader only prepares YAML policies")
-            };
             Ok(LoadedBoundaryPolicy {
-                policy,
+                policy: BoundaryPolicy { rules: Vec::new() },
                 analysis_issues: Vec::new(),
                 assessment: BoundaryPolicyAssessment::None,
             })

@@ -5,6 +5,7 @@ use std::{
 
 use syn::File;
 
+mod crate_index;
 mod dependency_collection;
 mod macro_expansion;
 mod module_discovery;
@@ -94,9 +95,7 @@ impl ModuleVariant {
 struct Observer {
     project_root: PathBuf,
     cfg_context: CfgContext,
-    external_crates: BTreeSet<String>,
     context_dependent_crates: BTreeSet<String>,
-    self_crate_aliases: BTreeSet<String>,
     crate_macro_rules_names: BTreeSet<String>,
     records: BTreeMap<String, ModuleRecord>,
     exported_items: BTreeMap<String, BTreeSet<String>>,

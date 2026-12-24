@@ -2321,6 +2321,11 @@ fn should_source_union_reaches_the_crate_behind_a_conditional_name() {
             vec![("crate::user", "core", external)],
         ),
         (
+            "extern crate core as imp;",
+            "fn run() { #[cfg(windows)] mod imp { pub mod mem { pub fn drop(_: i32) {} } } imp::mem::drop(1) }",
+            vec![("crate::user", "imp", external)],
+        ),
+        (
             "",
             "fn run() { #[cfg(windows)] enum Kind { A } #[cfg(windows)] { use Kind::A; let _ = A; } }",
             vec![],

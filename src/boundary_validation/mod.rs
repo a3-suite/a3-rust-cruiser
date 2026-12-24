@@ -13,5 +13,5 @@ pub(crate) use crate::boundary_evaluation::{
 };
 pub(crate) use error::{CruiserError, Result};
 pub(crate) use use_case::{
-    BoundaryPolicyInput, BoundaryPolicyLoader, DependencyObserver, PreparedBoundaryPolicy, validate,
+    BoundaryPolicyInput, BoundaryPolicyLoader, DependencyObserver, validate,
 };

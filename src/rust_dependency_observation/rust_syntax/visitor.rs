@@ -8,6 +8,7 @@ use syn::{Attribute, Item, ItemMod, ItemUse, Stmt, Token, UseTree, punctuated::P
 
 use super::super::cfg_context::{CfgContext, CfgDecision};
 use super::{
+    crate_names::CrateNames,
     known_names::{
         is_builtin_attribute_name, is_builtin_derive_name, is_known_external_derive_crate,
         is_serde_neutral_flag, is_serde_neutral_literal_key, is_serde_path_valued_key,
@@ -45,7 +46,7 @@ pub(crate) struct ScopedUse {
 
 pub(crate) struct PathVisitor<'a> {
     pub(crate) cfg_context: &'a CfgContext,
-    pub(crate) external_crates: &'a BTreeSet<String>,
+    pub(crate) crate_names: &'a CrateNames,
     pub(crate) declared_items: &'a BTreeSet<String>,
     /// macro_rules names reach child modules through textual scope, so any
     /// crate-wide definition may shadow a prelude macro of the same name.
@@ -104,10 +105,7 @@ impl PathVisitor<'_> {
                 .iter()
                 .filter(|item| declares_type(item))
                 .filter_map(|item| declared_item_name(item))
-                .filter(|name| {
-                    !conditional.contains(name)
-                        || !(known_external_crate(name) || self.external_crates.contains(name))
-                }),
+                .filter(|name| !conditional.contains(name) || !self.crate_names.contains(name)),
         );
         loop {
             let mut imported = BTreeSet::new();
@@ -164,7 +162,7 @@ impl PathVisitor<'_> {
             return;
         }
         if attribute.path().is_ident("derive") {
-            if !known_builtin_derive(attribute, &self.aliases, self.external_crates) {
+            if !known_builtin_derive(attribute, &self.aliases, self.crate_names.declared()) {
                 self.macro_spans.push(evidence_span);
             }
             return;
@@ -632,7 +630,7 @@ impl<'ast> Visit<'ast> for PathVisitor<'_> {
         if known_dependency_neutral_external_macro(
             &identity,
             &self.aliases,
-            self.external_crates,
+            self.crate_names.declared(),
             self.declared_items,
             &self.local_item_bindings,
             macro_item.path.leading_colon.is_some(),
@@ -669,7 +667,7 @@ impl<'ast> Visit<'ast> for PathVisitor<'_> {
             // Its name and predicate tokens are not paths to items.
             return;
         } else if attribute.path().is_ident("derive") {
-            if !known_builtin_derive(attribute, &self.aliases, self.external_crates) {
+            if !known_builtin_derive(attribute, &self.aliases, self.crate_names.declared()) {
                 self.macro_spans.push(attribute.span().start());
             }
             return;

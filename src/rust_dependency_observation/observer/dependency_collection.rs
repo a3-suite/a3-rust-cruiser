@@ -9,12 +9,13 @@ use super::super::{
     cfg_context::CfgDecision,
     rust_syntax::{
         ObservedPath, PathVisitor, ScopedUse, declared_macro_bindings, flatten_use_tree,
-        is_crate_visible, known_external_crate, known_language_name, known_prelude_name,
-        local_macro_safety_bindings, path_to_string, syn_path_segments,
+        is_crate_visible, known_language_name, known_prelude_name, local_macro_safety_bindings,
+        path_to_string, syn_path_segments,
     },
 };
 use super::{
     ModuleVariant, Observer,
+    crate_index::CrateIndex,
     path_resolution::{PathResolver, ResolutionScope},
 };
 use crate::boundary_validation::{
@@ -26,7 +27,7 @@ impl Observer {
         &self,
         record_id: &str,
         selected: &BTreeSet<String>,
-        all_modules: &BTreeSet<String>,
+        index: &CrateIndex<'_>,
         analysis_profile: AnalysisProfile,
     ) -> (Vec<Dependency>, Vec<AnalysisIssue>) {
         let Some(record) = self.records.get(record_id) else {
@@ -39,7 +40,7 @@ impl Observer {
                 &record.id,
                 variant,
                 selected,
-                all_modules,
+                index,
                 analysis_profile,
                 &mut dependencies,
                 &mut issues,
@@ -54,7 +55,7 @@ impl Observer {
         source_id: &str,
         variant: &ModuleVariant,
         selected: &BTreeSet<String>,
-        all_modules: &BTreeSet<String>,
+        index: &CrateIndex<'_>,
         analysis_profile: AnalysisProfile,
         dependencies: &mut Vec<Dependency>,
         issues: &mut Vec<AnalysisIssue>,
@@ -63,12 +64,12 @@ impl Observer {
             source_id,
             variant,
             selected,
-            all_modules,
+            index,
             analysis_profile,
             dependencies,
             issues,
         );
-        let visitor = self.observe_variant(variant, analysis_profile);
+        let visitor = self.observe_variant(variant, index, analysis_profile);
         let PathVisitor {
             paths,
             scoped_uses,
@@ -82,7 +83,7 @@ impl Observer {
             variant,
             &scoped_uses,
             selected,
-            all_modules,
+            index,
             analysis_profile,
             dependencies,
             issues,
@@ -96,7 +97,7 @@ impl Observer {
             paths,
             strict_path_spans,
             selected,
-            all_modules,
+            index,
             analysis_profile,
             dependencies,
             issues,
@@ -109,7 +110,7 @@ impl Observer {
         source_id: &str,
         variant: &ModuleVariant,
         selected: &BTreeSet<String>,
-        all_modules: &BTreeSet<String>,
+        index: &CrateIndex<'_>,
         analysis_profile: AnalysisProfile,
         dependencies: &mut Vec<Dependency>,
         issues: &mut Vec<AnalysisIssue>,
@@ -128,7 +129,7 @@ impl Observer {
                     use_item,
                     &top_level_scope,
                     selected,
-                    all_modules,
+                    index,
                     analysis_profile,
                 );
                 dependencies.extend(use_dependencies);
@@ -140,6 +141,7 @@ impl Observer {
     fn observe_variant<'a>(
         &'a self,
         variant: &'a ModuleVariant,
+        index: &'a CrateIndex<'_>,
         analysis_profile: AnalysisProfile,
     ) -> PathVisitor<'a> {
         let macro_bindings = declared_macro_bindings(&variant.ast, &self.cfg_context);
@@ -152,7 +154,7 @@ impl Observer {
             );
         let mut visitor = PathVisitor {
             cfg_context: &self.cfg_context,
-            external_crates: &self.external_crates,
+            crate_names: &index.crate_names,
             declared_items: &variant.declared_items,
             crate_macro_rules_names: &self.crate_macro_rules_names,
             observe_attribute_paths: analysis_profile == AnalysisProfile::Compilation,
@@ -187,7 +189,7 @@ impl Observer {
         variant: &ModuleVariant,
         scoped_uses: &[ScopedUse],
         selected: &BTreeSet<String>,
-        all_modules: &BTreeSet<String>,
+        index: &CrateIndex<'_>,
         analysis_profile: AnalysisProfile,
         dependencies: &mut Vec<Dependency>,
         issues: &mut Vec<AnalysisIssue>,
@@ -203,7 +205,7 @@ impl Observer {
                 &scoped_use.item,
                 &scoped_scope,
                 selected,
-                all_modules,
+                index,
                 analysis_profile,
             );
             dependencies.extend(use_dependencies);
@@ -250,7 +252,7 @@ impl Observer {
         paths: Vec<ObservedPath>,
         strict_path_spans: Vec<LineColumn>,
         selected: &BTreeSet<String>,
-        all_modules: &BTreeSet<String>,
+        index: &CrateIndex<'_>,
         analysis_profile: AnalysisProfile,
         dependencies: &mut Vec<Dependency>,
         issues: &mut Vec<AnalysisIssue>,
@@ -286,19 +288,13 @@ impl Observer {
                 aliases: &observed_path.aliases,
                 glob_imports: &observed_path.glob_imports,
             };
-            let resolver = PathResolver::new(
-                &self.records,
-                &self.external_crates,
-                &self.self_crate_aliases,
-                &self.exported_items,
-            );
+            let resolver = PathResolver::new(index, &self.exported_items);
             let mut resolved = resolver.resolve_path(
                 source_id,
                 variant,
                 &observed_scope,
                 &path_segments,
                 path.leading_colon.is_some(),
-                all_modules,
             );
             if let Some(issue) = self.take_root_ambiguity(
                 &resolver,
@@ -317,7 +313,6 @@ impl Observer {
                 &observed_path.aliases,
                 &observed_path.glob_imports,
                 &path_segments,
-                all_modules,
                 0,
             );
             if resolved.is_empty()
@@ -359,7 +354,6 @@ impl Observer {
                         &observed_scope,
                         &path_segments,
                         path.leading_colon.is_some(),
-                        all_modules,
                     );
                     if code == "analysis.unsupported-analysis-context" {
                         issues.push(AnalysisIssue::analysis_context_unresolved(
@@ -394,8 +388,7 @@ impl Observer {
                         && variant.declared_items.contains(first)
                         && (known_language_name(first)
                             || (!variant.no_implicit_prelude && known_prelude_name(first))
-                            || known_external_crate(first)
-                            || self.external_crates.contains(first))
+                            || index.crate_names.contains(first))
                 })
                 && resolved.iter().all(|(target, scope)| {
                     *scope == TargetScope::InternalModule && target == source_id
@@ -513,7 +506,7 @@ impl Observer {
         use_item: &ItemUse,
         resolution_scope: &ResolutionScope<'_>,
         selected: &BTreeSet<String>,
-        all_modules: &BTreeSet<String>,
+        index: &CrateIndex<'_>,
         analysis_profile: AnalysisProfile,
     ) -> (Vec<Dependency>, Vec<AnalysisIssue>) {
         let mut dependencies = Vec::new();
@@ -529,20 +522,13 @@ impl Observer {
             if path.len() == 1 && source_variant.local_macro_bindings.contains(&path[0]) {
                 continue;
             }
-            let resolver = PathResolver::new(
-                &self.records,
-                &self.external_crates,
-                &self.self_crate_aliases,
-                &self.exported_items,
-            )
-            .for_imports();
+            let resolver = PathResolver::new(index, &self.exported_items).for_imports();
             let mut resolved = resolver.resolve_path(
                 source_id,
                 source_variant,
                 resolution_scope,
                 &path,
                 use_item.leading_colon.is_some(),
-                all_modules,
             );
             if let Some(issue) = self.take_root_ambiguity(
                 &resolver,
@@ -559,7 +545,7 @@ impl Observer {
             if resolved.is_empty()
                 && let Some(first) = path
                     .first()
-                    .filter(|first| resolver.names_external_crate(first))
+                    .filter(|first| index.crate_names.contains(first))
             {
                 resolved.push((first.clone(), TargetScope::ExternalCrate));
             }
@@ -586,7 +572,6 @@ impl Observer {
                     resolution_scope,
                     &path,
                     use_item.leading_colon.is_some(),
-                    all_modules,
                 );
                 if code == "analysis.unsupported-analysis-context" {
                     issues.push(AnalysisIssue::analysis_context_unresolved(

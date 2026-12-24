@@ -87,7 +87,7 @@ pub(super) fn is_serde_path_valued_key(name: &str) -> bool {
     )
 }
 
-pub(crate) fn known_external_crate(name: &str) -> bool {
+pub(super) fn known_external_crate(name: &str) -> bool {
     matches!(name, "alloc" | "core" | "proc_macro" | "std" | "test")
 }
 
