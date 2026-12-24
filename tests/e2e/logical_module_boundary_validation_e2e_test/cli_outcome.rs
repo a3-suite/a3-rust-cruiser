@@ -43,6 +43,7 @@ fn should_check_help_exits_with_zero() {
             "--resolved-implementation-attribution <RESOLVED_IMPLEMENTATION_ATTRIBUTION_PATH>"
         ));
         assert!(stdout.contains("--analysis-profile <compilation|source-union>"));
+        assert!(stdout.contains("lib:<NAME> takes the crate name: lib.name in Cargo.toml, or if omitted, the package name with - replaced by _\n"));
     }
 }
 
@@ -439,6 +440,63 @@ fn should_manifest_target_and_dependency_types_are_rejected() {
 }
 
 #[test]
+fn should_library_targets_with_another_name_are_rejected() {
+    // Arrange
+    let default_name = TempFixture::new("library-name");
+    default_name.write("src/lib.rs", "");
+    let explicit_name = TempFixture::new("explicit-library-name");
+    explicit_name.write_manifest("[lib]\nname = \"core_api\"\n");
+    explicit_name.write("src/lib.rs", "");
+    let suggestion = "the library target of the package is lib:";
+    let cases = [
+        (&default_name, "wrong", "fixture_library_name"),
+        (&default_name, "", "fixture_library_name"),
+        (
+            &default_name,
+            "fixture-library-name",
+            "fixture_library_name",
+        ),
+        (
+            &default_name,
+            "Fixture_library_name",
+            "fixture_library_name",
+        ),
+        (
+            &default_name,
+            "fixture_library_name:x",
+            "fixture_library_name",
+        ),
+        (&explicit_name, "fixture_explicit_library_name", "core_api"),
+    ];
+    let without_source = TempFixture::new("library-without-source");
+    let disabled = TempFixture::new("disabled-library");
+    disabled.write_manifest("autolib = false\n");
+    disabled.write("src/lib.rs", "");
+
+    for (fixture, name, expected) in cases {
+        // Act
+        let output = run_check_with(fixture, &format!("lib:{name}"), "json", &[]);
+
+        // Assert
+        assert_execution_failure(
+            &output,
+            &format!("library target not found: lib:{name}; {suggestion}{expected}\n"),
+        );
+    }
+    for (fixture, name, expected) in [
+        (&without_source, "wrong", "target source file not found"),
+        (&disabled, "wrong", "library target not found"),
+    ] {
+        // Act
+        let output = run_check_with(fixture, &format!("lib:{name}"), "json", &[]);
+
+        // Assert
+        assert_execution_failure(&output, expected);
+        assert!(!String::from_utf8_lossy(&output.stderr).contains(suggestion));
+    }
+}
+
+#[test]
 fn should_features_missing_from_the_package_are_rejected() {
     // Arrange
     let fixture = TempFixture::new("missing-features");
@@ -481,6 +539,13 @@ fn should_malformed_manifest_shapes_fail_before_analysis() {
         ("target-table", "target = []\n", "target must be a table"),
         ("lib-table", "lib = []\n", "lib target must be a table"),
         ("lib-path", "[lib]\npath = 1\n", "lib.path must be text"),
+        ("lib-name", "[lib]\nname = 1\n", "lib.name must be text"),
+        ("lib-name-empty", "[lib]\nname = \"\"\n", "lib.name must be"),
+        (
+            "lib-name-hyphen",
+            "[lib]\nname = \"core-api\"\n",
+            "lib.name must be",
+        ),
         (
             "bin-array",
             "bin = { name = \"tool\" }\n",

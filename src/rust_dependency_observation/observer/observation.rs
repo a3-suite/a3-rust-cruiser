@@ -50,12 +50,15 @@ fn observe(
         .compilation_target
         .split_once(':')
         .map_or(context.compilation_target.as_str(), |(kind, _)| kind);
-    if target_kind != "lib" && cargo_project::has_library_target(&package_root, &manifest)? {
+    if target_kind != "lib"
+        && let Some(library) =
+            cargo_project::linked_library_name(&package_root, &manifest, &context.package)?
+    {
         // A binary/example/test target in the same package links the package
         // library under its crate name. The selected target remains the
         // observation boundary, so treat that library crate as external to
         // this graph rather than inventing a second source root.
-        external_crates.insert(context.package.replace('-', "_"));
+        external_crates.insert(library);
     }
     let mut observer = Observer {
         project_root: project_root.to_path_buf(),

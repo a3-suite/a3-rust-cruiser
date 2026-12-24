@@ -3,6 +3,26 @@ name: contract-test-maps
 test_maps:
   - contract_id: contract.logical-module-boundary.dependency-graph
     tests:
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_library_target_accepts_its_crate_name
+        partition: compilation-profile-request
+        guarantees:
+          - library-target-forms-equivalent
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_library_target_accepts_its_crate_name
+        partition: source-union-request-present
+        guarantees:
+          - library-target-forms-equivalent
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_library_is_external_to_other_targets_under_its_crate_name
+        partition: compilation-profile-request
+        guarantees:
+          - package-library-observed-under-crate-name
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_library_is_external_to_other_targets_under_its_crate_name
+        partition: source-union-request-present
+        guarantees:
+          - package-library-observed-under-crate-name
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
         symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_typed_dependencies_and_declarations_are_reported
         partition: compilation-profile-request
@@ -1017,6 +1037,20 @@ test_maps:
           - report-ordering-canonical
           - report-decision-supported
           - report-violations-present
+          - resolvable-syntax-has-no-possible-policy-impact
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_library_target_accepts_its_crate_name
+        partition: completed-check-request
+        guarantees:
+          - conformant-decision
+          - report-decision-supported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_library_is_external_to_other_targets_under_its_crate_name
+        partition: completed-check-request
+        guarantees:
+          - conformant-decision
+          - indeterminate-decision
+          - analysis-issues-present
           - resolvable-syntax-has-no-possible-policy-impact
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
         symbol: logical_module_boundary_validation_e2e_test::validation_report::should_package_crate_alias_is_resolved_for_library_targets
@@ -2376,6 +2410,13 @@ test_maps:
         symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_manifest_target_and_dependency_types_are_rejected
         partition: cli-execution-failure
         guarantees:
+          - execution-failure-exit-code
+          - execution-failure-writes-stderr-diagnostic
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_library_targets_with_another_name_are_rejected
+        partition: cli-execution-failure
+        guarantees:
+          - library-name-mismatch-shows-library-name
           - execution-failure-exit-code
           - execution-failure-writes-stderr-diagnostic
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs

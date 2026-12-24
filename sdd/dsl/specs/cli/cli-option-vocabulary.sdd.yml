@@ -31,7 +31,10 @@ options:
     long: --target
     kind: value
     value_name: TARGET
-    summary: bin:name、lib、example:name、test:name、bench:nameのいずれかで指定するcompilation target
+    summary: lib、lib:name、bin:name、example:name、test:name、bench:nameのいずれかで指定するcompilation target
+    detail_lines:
+      - libとlib:nameは同じtargetを指し、レポートには指定した値を示す。
+      - lib:nameのnameは、manifestのlib.name、なければpackage名の`-`を`_`に置き換えたcrate名と完全に一致する場合だけ受理する。
   - id: target-triple
     long: --target-triple
     kind: value

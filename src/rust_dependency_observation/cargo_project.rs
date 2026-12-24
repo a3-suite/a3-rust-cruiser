@@ -319,18 +319,29 @@ pub(super) fn target_entry(
     active_features: &ActiveFeatures,
 ) -> Result<(PathBuf, Vec<AnalysisIssue>)> {
     let target = context.compilation_target.as_str();
-    let (target_kind, target_name) = target.split_once(':').unwrap_or((target, ""));
+    let (target_kind, target_name) = match target.split_once(':') {
+        Some((kind, name)) => (kind, Some(name)),
+        None => (target, None),
+    };
     let mut issues = Vec::new();
     let path = match target_kind {
-        "lib" => library_path(project_root, manifest)?.ok_or_else(|| {
-            CruiserError::InvalidInput("library target not found: lib".to_owned())
-        })?,
-        "bin" | "example" | "test" | "bench" => {
-            if target_name.is_empty() {
+        "lib" => {
+            let path = library_path(project_root, manifest)?.ok_or_else(|| {
+                CruiserError::InvalidInput(format!("library target not found: {target}"))
+            })?;
+            let library = library_name(manifest, &context.package);
+            // Without the source there is no library whose name could be suggested.
+            if path.is_file() && target_name.is_some_and(|name| name != library) {
                 return Err(CruiserError::InvalidInput(format!(
-                    "{target_kind} target requires a name"
+                    "library target not found: {target}; the library target of the package is lib:{library}"
                 )));
             }
+            path
+        }
+        "bin" | "example" | "test" | "bench" => {
+            let target_name = target_name.filter(|name| !name.is_empty()).ok_or_else(|| {
+                CruiserError::InvalidInput(format!("{target_kind} target requires a name"))
+            })?;
             resolve_named_target(
                 project_root,
                 manifest,
@@ -357,8 +368,22 @@ pub(super) fn target_entry(
     }
 }
 
-pub(super) fn has_library_target(project_root: &Path, manifest: &toml::Value) -> Result<bool> {
-    Ok(library_path(project_root, manifest)?.is_some_and(|path| path.is_file()))
+/// The crate name under which the other targets of the package link its library, if it has one.
+pub(super) fn linked_library_name(
+    project_root: &Path,
+    manifest: &toml::Value,
+    package: &str,
+) -> Result<Option<String>> {
+    let has_library = library_path(project_root, manifest)?.is_some_and(|path| path.is_file());
+    Ok(has_library.then(|| library_name(manifest, package)))
+}
+
+fn library_name(manifest: &toml::Value, package: &str) -> String {
+    manifest
+        .get("lib")
+        .and_then(|lib| lib.get("name"))
+        .and_then(toml::Value::as_str)
+        .map_or_else(|| package.replace('-', "_"), str::to_owned)
 }
 
 /// The source of the library target, or none if the manifest does not have the target.
@@ -506,6 +531,16 @@ fn validate_manifest_target_shapes(manifest: &toml::Value) -> Result<()> {
             return Err(CruiserError::InvalidInput(
                 "Cargo.toml lib.path must be text".to_owned(),
             ));
+        }
+        if let Some(name) = lib.get("name") {
+            let name = name.as_str().ok_or_else(|| {
+                CruiserError::InvalidInput("Cargo.toml lib.name must be text".to_owned())
+            })?;
+            if name.is_empty() || name.contains('-') {
+                return Err(CruiserError::InvalidInput(format!(
+                    "Cargo.toml lib.name must be a crate name without hyphens: {name:?}"
+                )));
+            }
         }
     }
     for kind in ["bin", "example", "test", "bench"] {

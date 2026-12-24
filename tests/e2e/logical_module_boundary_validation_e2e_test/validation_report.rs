@@ -395,6 +395,74 @@ fn should_package_crate_alias_is_resolved_for_library_targets() {
 }
 
 #[test]
+fn should_library_target_accepts_its_crate_name() {
+    for (label, manifest, name) in [
+        ("default-crate-name", "", "fixture_default_crate_name"),
+        (
+            "explicit-crate-name",
+            "autolib = false\n[lib]\nname = \"core_api\"\nproc-macro = true\n",
+            "core_api",
+        ),
+    ] {
+        // Arrange
+        let fixture = TempFixture::new(label);
+        fixture.write_manifest(manifest);
+        fixture.write("src/lib.rs", "mod api;\nuse api::Thing;\n");
+        fixture.write("src/api.rs", "pub struct Thing;\n");
+        let target = format!("lib:{name}");
+
+        for profile in ["compilation", "source-union"] {
+            let options = ["--analysis-profile", profile];
+
+            // Act
+            let mut unnamed = completed_json(&run_check_with(&fixture, "lib", "json", &options), 0);
+            let named = completed_json(&run_check_with(&fixture, &target, "json", &options), 0);
+
+            // Assert
+            assert_eq!(unnamed["analysis_context"]["compilation_target"], "lib");
+            unnamed["analysis_context"]["compilation_target"] = target.clone().into();
+            assert_eq!(named, unnamed);
+        }
+    }
+}
+
+#[test]
+fn should_library_is_external_to_other_targets_under_its_crate_name() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("explicit-library-crate");
+    fixture.write_manifest("[lib]\nname = \"core_api\"\n");
+    fixture.write("src/lib.rs", "pub struct Thing;\n");
+    fixture.write("src/main.rs", "use core_api::Thing;\nfn main() {}\n");
+    let package_name = policy_sensitive_fixture("library-renamed");
+    package_name.write_manifest("[lib]\nname = \"core_api\"\n");
+    package_name.write("src/lib.rs", "pub struct Thing;\n");
+    package_name.write(
+        "src/main.rs",
+        "use fixture_library_renamed::Thing;\nfn main() {}\n",
+    );
+
+    // Act
+    let reports = ["compilation", "source-union"].map(|profile| {
+        let options = ["--analysis-profile", profile];
+        completed_json(&run_check_with(&fixture, "bin", "json", &options), 0)
+    });
+    let package_name_report = completed_json(&run_check(&package_name, "json"), 2);
+
+    // Assert
+    for report in reports {
+        assert_eq!(report["analysis_issues"], serde_json::json!([]));
+        assert!(dependency_exists(
+            &report,
+            "crate",
+            "core_api",
+            "import",
+            "external-crate"
+        ));
+    }
+    assert_issue(&package_name_report, "analysis.unsupported-name-resolution");
+}
+
+#[test]
 fn should_undeclared_package_name_is_not_treated_as_a_library_alias() {
     // Arrange
     let fixture = policy_sensitive_fixture("undeclared-package-crate-alias");

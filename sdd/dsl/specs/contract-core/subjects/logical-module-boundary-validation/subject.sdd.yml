@@ -28,6 +28,12 @@ contracts:
       - id: analysis-context-present
         boundary: boundary.cli-result
         statement: 結果が、analysis profile、package、compilation target、指定した feature、default feature の無効化の有無、有効な feature、cfg、target triple を持つ analysis_context を持つ。
+      - id: library-target-forms-equivalent
+        boundary: boundary.cli-result
+        statement: compilation target に `lib` を指定した結果と、`lib:` に lib の crate 名を続けて指定した結果が、analysis_context の compilation target がそれぞれ指定した値になることを除いて一致する。
+      - id: package-library-observed-under-crate-name
+        boundary: boundary.cli-result
+        statement: 選択した target が lib 以外の場合、選択した module から同じ package の lib への依存が、lib の crate 名を target とする target_scope external-crate の依存辺として dependencies にある。
       - id: effective-features-resolved
         boundary: boundary.cli-result
         statement: 結果の analysis_context.effective_features が、選択した package の manifest、`--feature`、`--no-default-features` から有効になる、その package の feature 名の集合と一致する。
@@ -337,7 +343,7 @@ contracts:
       - id: indeterminate-result
         summary: 解析が完了し、境界違反が無く、現在の policy へ影響し得る解析問題がある
       - id: cli-execution-failure
-        summary: 不正な呼出し（未知の subcommand と、選択した package に無い feature の指定を含む）、読込不能または契約不適合の BoundaryPolicy、その他の実行失敗
+        summary: 不正な呼出し（未知の subcommand と、選択した package に無い feature または compilation target の指定を含む）、読込不能または契約不適合の BoundaryPolicy、その他の実行失敗
     guarantees:
       - id: exit-code-zero
         applies_to:
@@ -367,6 +373,11 @@ contracts:
           - indeterminate-result
         boundary: boundary.cli-result
         statement: 標準出力に検証結果が出力される。
+      - id: library-name-mismatch-shows-library-name
+        applies_to:
+          - cli-execution-failure
+        boundary: boundary.cli-result
+        statement: 選択した package に source file のある lib があり、compilation target の `lib:` に続く名前がその crate 名と一致しない場合（名前が空の場合を含む）、標準エラーの診断が正しい指定 `lib:<crate 名>` を示す。そのような lib が無い場合は、名前を示さない。
       - id: execution-failure-writes-stderr-diagnostic
         applies_to:
           - cli-execution-failure

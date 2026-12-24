@@ -12,7 +12,7 @@
 
 ## 解析コンテキストの指定
 
-- `--target` には、`lib`、`bin:<name>`、`example:<name>`、`test:<name>`、`bench:<name>` のいずれかを指定する。`lib` には名前を付けない。
+- `--target` には、`lib`、`bin:<name>`、`example:<name>`、`test:<name>`、`bench:<name>` のいずれかを指定する。`lib` は `lib:<crate名>` とも書ける。crate名は、`Cargo.toml` の `lib.name`、なければpackage名の `-` を `_` に置き換えた名前とし、一致しなければ終了コード `3` になる。
 - 対象プロジェクトがfeature、cfg、解析範囲を明示している場合だけ、対応する`--feature`、`--no-default-features`、`--cfg`、`--include`、`--exclude`を追加する。`default` featureは、`--no-default-features`を指定しない限り有効になる。
 - 複数のpackageまたはtargetが対象なら、解析コンテキストごとに独立して実行する。
 
