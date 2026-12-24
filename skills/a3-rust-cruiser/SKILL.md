@@ -1,6 +1,8 @@
 ---
 name: a3-rust-cruiser
 description: 非SDDのRustプロジェクトで決定した境界ルールからYAML boundary policyを作成・修正するとき、またはpolicyやowner生成済みの解決済み実装帰属で論理モジュール依存、境界違反、循環依存を検証するときに使う。
+metadata:
+  repository: https://github.com/a3-suite/a3-rust-cruiser
 ---
 
 # a3-rust-cruiser / SKILL

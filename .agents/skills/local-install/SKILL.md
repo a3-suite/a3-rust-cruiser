@@ -1,6 +1,8 @@
 ---
 name: local-install
 description: a3-rust-cruiser の clone 済みソースを開発環境へローカルインストールするスクリプトを実行し、導入した CLI の最小プロジェクト検証まで確認するときに使う。GitHub Release 資産からの利用者向け導入には使わない。
+metadata:
+  repository: https://github.com/a3-suite/a3-rust-cruiser
 ---
 
 # local-install / SKILL

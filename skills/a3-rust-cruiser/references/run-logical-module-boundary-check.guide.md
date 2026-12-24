@@ -31,7 +31,7 @@ JSONレポートが大きく、全文を出力として扱うと切り詰めら�
 
 ## 問題・エラー時の切り分け
 
-最初に、実行コマンド、終了コード、`decision`、標準エラー、JSONの `analysis_issues`、package・target・target triple・feature・cfg・include・excludeを記録する。問題の分類を推測だけで確定せず、次の順で調査する。
+最初に、実行コマンド、終了コード、`decision`、標準エラー、JSONの `analysis_issues`、package・target・target triple・feature・cfg・include・excludeを記録する。問題の分類を推測だけで確定せず、次の順で調査する。`analysis_issues`が残る`non-conformant`では、`indeterminate`の行もissue codeに応じて適用する。
 
 | 観測結果 | 先に調べる場所 | 修正候補 |
 | --- | --- | --- |
@@ -40,6 +40,9 @@ JSONレポートが大きく、全文を出力として扱うと切り詰めら�
 | `non-conformant` と `violations` | 違反のrule ID、依存元・依存先、証拠位置、policyのfrom/to、解決済み帰属 | 依存方向が意図に反するなら対象ソースまたはpolicyを修正し、ruleやowner出力が意図と違うなら各入力のownerを調査する |
 | `indeterminate` と `analysis.unsupported-analysis-context` | target triple、Cargo feature、rustc cfg、target dependency、`analysis_issues`のaffected scope | 実行コンテキストが不足していれば呼び出し側の指定を修正し、指定済みの有効条件をツールが評価できないならツールの解析境界を修正候補にする |
 | `indeterminate` と unsupported macro/name/syntax issue | issue code、reason、affected scope、evidence、`policy_impact`、対象ソースの構文 | 依存を生じないことが契約上証明できる構文ならツールの分類不足を修正候補にし、依存先を変え得る未対応構文は適合へ読み替えず対象ソースまたは解析境界を見直す |
+| `indeterminate` と `analysis.normalized-attribution-unresolved` | `normalized_sdd_coverage`の`unresolved_modules`にあるreasonと観測ファイル、resolved-implementation-attributionの帰属 | 帰属の不足・競合はowner側で解消して再生成し、入力ファイルは編集しない。reasonがソースの未観測を示す場合は対象ソースと実行指定を確認し、どちらも正しければツールを修正候補にする |
+| `indeterminate` と `analysis.normalized-attribution-missing` | issueが示すモジュールID、それを端点に持つ`dependencies`、`modules`、include・exclude | 解析範囲から外れていれば実行指定を見直す。範囲内なのに`modules`にない場合はツールの観測を修正候補にする |
+| `indeterminate` と `analysis.unresolved-reference` | issueのreasonとevidenceが示す`crate`・`self`・`super`起点のパス、参照先の宣言、双方のfeature・cfg | 指定が意図した構成と異なれば実行指定を修正する。意図した構成で参照先がない・無効なら対象ソース、同じ構成でコンパイルできるならツールを修正候補にする |
 | `conformant` だが期待と異なる | package/target、include/exclude、policy scope、`normalized_sdd_coverage`、JSONの modules/dependencies | 対象範囲や定義が誤っていれば入力定義を修正し、同一の正しい入力を最小fixtureでも誤判定するならツールを修正候補にする |
 | 終了コードと `decision` の不一致、JSON schema・orderingの破損 | CLI report、終了コード契約、同一入力の再実行結果 | ツールまたは公開契約の不整合。policy入力の変更で隠さない |
 
@@ -53,14 +56,14 @@ JSONレポートが大きく、全文を出力として扱うと切り詰めら�
 
 `violations` が空であること、issue件数が減ったこと、`--exclude` で問題が消えたことだけを修正完了の根拠にしない。
 
-## 出力/完了条件
+## 出力
 
 - 実行した解析コンテキストを package、target、target triple、analysis profile とともに示す。
 - 使用したpolicy入力をYAMLまたはresolved-implementation-attributionとして示す。resolved-implementation-attribution入力ではowner生成済み一時出力のパスとcoverage結果を示す。
 - `non-conformant` では rule ID、依存元、依存先、根拠位置を示す。
-- `indeterminate` では analysis issue code、理由、影響範囲を示す。
+- `indeterminate` と、`analysis_issues` が残る `non-conformant` では、analysis issue code、理由、影響範囲を示す。
 - 問題やエラーがある場合は、原因分類、調査先、修正対象、再検証方法を示す。
-- 対象としたすべての解析コンテキストが `conformant` の場合だけ、検証完了とする。
+- 検証全体の結論を示す。対象としたすべての解析コンテキストが `conformant` の場合だけ、検証完了と報告する。
 
 ## 注意
 
