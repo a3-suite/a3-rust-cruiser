@@ -15,10 +15,10 @@ mod source_evidence;
 use super::{
     cfg_context::CfgContext,
     rust_syntax::{
-        UseAlias, UseBinding, declared_external_crate_aliases, declared_item_names,
-        declared_self_crate_aliases, declared_type_names, declared_value_names, glob_imports,
-        has_no_implicit_prelude, local_macro_bindings, public_glob_imports, public_item_names,
-        public_use_bindings, use_aliases,
+        UseAlias, UseBinding, conditional_names, declared_external_crate_aliases,
+        declared_item_names, declared_self_crate_aliases, declared_type_names,
+        declared_value_names, glob_imports, has_no_implicit_prelude, local_macro_bindings,
+        public_glob_imports, public_item_names, public_use_bindings, use_aliases,
     },
 };
 use crate::boundary_validation::{AnalysisIssue, ModuleDeclaration};
@@ -45,6 +45,7 @@ struct ModuleVariant {
     local_macro_bindings: BTreeSet<String>,
     external_crate_aliases: BTreeSet<String>,
     self_crate_aliases: BTreeSet<String>,
+    conditional_names: BTreeSet<String>,
     no_implicit_prelude: bool,
 }
 
@@ -65,6 +66,7 @@ impl ModuleVariant {
             local_macro_bindings: Default::default(),
             external_crate_aliases: Default::default(),
             self_crate_aliases: Default::default(),
+            conditional_names: Default::default(),
             no_implicit_prelude: false,
         };
         variant.refresh_indexes(cfg_context);
@@ -84,6 +86,7 @@ impl ModuleVariant {
         self.local_macro_bindings = local_macro_bindings(&self.ast, cfg_context);
         self.external_crate_aliases = declared_external_crate_aliases(&self.ast, cfg_context);
         self.self_crate_aliases = declared_self_crate_aliases(&self.ast, cfg_context);
+        self.conditional_names = conditional_names(&self.ast.items, cfg_context);
         self.no_implicit_prelude = has_no_implicit_prelude(&self.ast);
     }
 }

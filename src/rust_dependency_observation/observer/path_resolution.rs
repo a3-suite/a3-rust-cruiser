@@ -67,6 +67,12 @@ impl<'a> PathResolver<'a> {
             || self.root_binds_external_crate(name)
     }
 
+    /// Whether an external crate can root `path`: a path of one segment reads the type namespace
+    /// only when it is imported.
+    fn may_name_external_crate(&self, path: &[String]) -> bool {
+        (path.len() > 1 || self.imports) && self.names_external_crate(&path[0])
+    }
+
     fn root_binds_external_crate(&self, name: &str) -> bool {
         self.records.get("crate").is_some_and(|root| {
             root.variants
@@ -206,6 +212,30 @@ fn resolve_path_inner(
     absolute_external: bool,
     alias_depth: usize,
 ) -> Vec<(String, TargetScope)> {
+    let mut resolved = resolve_bound_path(resolver, context, path, absolute_external, alias_depth);
+    // A cfg branch where this module does not bind the name reaches the crate behind it, unless an
+    // alias of an inner scope hides both.
+    if let Some(first) = path.first()
+        && !absolute_external
+        && context.source_variant.conditional_names.contains(first)
+        && context.aliases.get(first) == context.source_variant.use_aliases.get(first)
+        && resolver.may_name_external_crate(path)
+    {
+        let external = (first.clone(), TargetScope::ExternalCrate);
+        if !resolved.contains(&external) {
+            resolved.push(external);
+        }
+    }
+    resolved
+}
+
+fn resolve_bound_path(
+    resolver: &PathResolver<'_>,
+    context: &PathResolutionContext<'_>,
+    path: &[String],
+    absolute_external: bool,
+    alias_depth: usize,
+) -> Vec<(String, TargetScope)> {
     if path.is_empty() {
         return Vec::new();
     }
@@ -311,17 +341,11 @@ fn resolve_path_inner(
             (current.join("::"), &path[super_count..])
         }
         first => {
-            let source_parts = context.source_module.split("::").collect::<Vec<_>>();
-            let parents = if source_parts.len() > 1 {
-                vec![context.source_module, "crate"]
-            } else {
-                vec!["crate"]
-            };
-            if let Some(parent) = parents
-                .into_iter()
-                .find(|parent| context.all_modules.contains(&format!("{parent}::{first}")))
-            {
-                (parent.to_owned(), path)
+            let is_external_crate = resolver.may_name_external_crate(path);
+            let is_module =
+                |parent: &str| context.all_modules.contains(&format!("{parent}::{first}"));
+            if is_module(context.source_module) {
+                (context.source_module.to_owned(), path)
             } else if may_name_extern_crate
                 && context
                     .source_variant
@@ -341,20 +365,19 @@ fn resolve_path_inner(
                     context.source_module.to_owned(),
                     TargetScope::InternalModule,
                 )];
-            } else if !context.glob_imports.is_empty()
-                && let Some(resolved) = resolve_glob_path(resolver, context, path, alias_depth)
-            {
-                return resolved;
+            } else if !is_external_crate && is_module("crate") {
+                ("crate".to_owned(), path)
             } else {
-                let is_external_crate = resolver.names_external_crate(first)
-                    || context
-                        .source_variant
-                        .external_crate_aliases
-                        .contains(first);
-                if path.len() == 1 || !is_external_crate {
-                    return Vec::new();
+                let mut resolved =
+                    resolve_glob_path(resolver, context, path, alias_depth).unwrap_or_default();
+                // An external glob resolves any name, so it does not prove that it hides a crate.
+                if is_external_crate {
+                    resolved.retain(|(_, scope)| *scope == TargetScope::InternalModule);
+                    if resolved.is_empty() {
+                        resolved.push((first.to_owned(), TargetScope::ExternalCrate));
+                    }
                 }
-                return vec![(first.to_owned(), TargetScope::ExternalCrate)];
+                return resolved;
             }
         }
     };

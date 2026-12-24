@@ -160,6 +160,7 @@ impl Observer {
             scoped_uses: Vec::new(),
             local_bindings: BTreeSet::new(),
             local_item_bindings: BTreeSet::new(),
+            local_type_bindings: BTreeSet::new(),
             aliases: variant.use_aliases.clone(),
             glob_imports: variant.glob_imports.clone(),
             macro_bindings,

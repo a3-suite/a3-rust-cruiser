@@ -4,7 +4,7 @@ use proc_macro2::{Delimiter, Group, LineColumn, TokenStream, TokenTree};
 use syn::parse::Parser;
 use syn::spanned::Spanned;
 use syn::visit::Visit;
-use syn::{Attribute, Item, ItemMod, ItemUse, Stmt, Token, punctuated::Punctuated};
+use syn::{Attribute, Item, ItemMod, ItemUse, Stmt, Token, UseTree, punctuated::Punctuated};
 
 use super::super::cfg_context::{CfgContext, CfgDecision};
 use super::{
@@ -21,7 +21,8 @@ use super::{
     },
     module_index::{
         UseAlias, collect_generic_bindings, collect_item_generic_bindings, collect_use_aliases,
-        collect_use_bindings, collect_use_glob_imports, declared_item_name, item_attributes,
+        collect_use_bindings, collect_use_glob_imports, conditional_names, declared_item_name,
+        declares_type, item_attributes,
     },
 };
 
@@ -54,6 +55,8 @@ pub(crate) struct PathVisitor<'a> {
     pub(crate) scoped_uses: Vec<ScopedUse>,
     pub(crate) local_bindings: BTreeSet<String>,
     pub(crate) local_item_bindings: BTreeSet<String>,
+    /// The local names of the type namespace, the only ones that can root a longer path.
+    pub(crate) local_type_bindings: BTreeSet<String>,
     pub(crate) aliases: BTreeMap<String, Vec<UseAlias>>,
     pub(crate) glob_imports: Vec<UseAlias>,
     pub(crate) macro_bindings: BTreeSet<String>,
@@ -71,6 +74,71 @@ pub(crate) struct PathVisitor<'a> {
 }
 
 impl PathVisitor<'_> {
+    fn bindings_hiding(&self, path: &syn::Path) -> BTreeSet<String> {
+        if path.segments.len() > 1 {
+            self.local_type_bindings.clone()
+        } else {
+            self.local_bindings.clone()
+        }
+    }
+
+    /// Binds the types a block declares and the names it imports from them, in any order.
+    fn bind_block_types(&mut self, block: &syn::Block) {
+        let items = block
+            .stmts
+            .iter()
+            .filter_map(|statement| match statement {
+                Stmt::Item(item)
+                    if self.cfg_context.evaluate_attributes(item_attributes(item))
+                        != CfgDecision::Inactive =>
+                {
+                    Some(item)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        // A cfg branch without the declaration reaches the crate behind it.
+        let conditional = conditional_names(items.iter().copied(), self.cfg_context);
+        self.local_type_bindings.extend(
+            items
+                .iter()
+                .filter(|item| declares_type(item))
+                .filter_map(|item| declared_item_name(item))
+                .filter(|name| {
+                    !conditional.contains(name)
+                        || !(known_external_crate(name) || self.external_crates.contains(name))
+                }),
+        );
+        loop {
+            let mut imported = BTreeSet::new();
+            for item in &items {
+                if let Item::Use(item) = item
+                    && item.leading_colon.is_none()
+                {
+                    split_local_imports(&item.tree, &self.local_type_bindings, &mut imported);
+                }
+            }
+            let bound = self.local_type_bindings.len();
+            self.local_type_bindings.extend(imported);
+            if self.local_type_bindings.len() == bound {
+                break;
+            }
+        }
+    }
+
+    /// The part of a `use` that does not import from an item of the enclosing blocks.
+    fn without_local_imports(&self, item: &ItemUse) -> Option<ItemUse> {
+        if item.leading_colon.is_some() {
+            return Some(item.clone());
+        }
+        let tree =
+            split_local_imports(&item.tree, &self.local_type_bindings, &mut BTreeSet::new())?;
+        Some(ItemUse {
+            tree,
+            ..item.clone()
+        })
+    }
+
     /// Handles an attribute an active `cfg_attr` applies like the same attribute written alone.
     /// It is built here, outside the syntax tree being visited, so an expression in it cannot be
     /// visited and is reported as an unsupported expansion instead.
@@ -105,10 +173,10 @@ impl PathVisitor<'_> {
             if self.observe_attribute_paths {
                 for (path, _) in paths {
                     self.paths.push(ObservedPath {
-                        path,
                         evidence_span,
                         requires_complete_resolution: true,
-                        local_bindings: self.local_bindings.clone(),
+                        local_bindings: self.bindings_hiding(&path),
+                        path,
                         aliases: self.aliases.clone(),
                         glob_imports: self.glob_imports.clone(),
                     });
@@ -130,6 +198,39 @@ impl PathVisitor<'_> {
     }
 }
 
+/// Returns the imports of `tree` that do not start at a name of `local_types`, and adds the names
+/// the others bind to `imported`.
+fn split_local_imports(
+    tree: &UseTree,
+    local_types: &BTreeSet<String>,
+    imported: &mut BTreeSet<String>,
+) -> Option<UseTree> {
+    let root = match tree {
+        UseTree::Path(path) => &path.ident,
+        UseTree::Name(name) => &name.ident,
+        UseTree::Rename(rename) => &rename.ident,
+        UseTree::Glob(_) => return Some(tree.clone()),
+        UseTree::Group(group) => {
+            let items = group
+                .items
+                .iter()
+                .filter_map(|item| split_local_imports(item, local_types, imported))
+                .collect::<Punctuated<_, _>>();
+            return (!items.is_empty()).then(|| {
+                UseTree::Group(syn::UseGroup {
+                    items,
+                    ..group.clone()
+                })
+            });
+        }
+    };
+    if !local_types.contains(&root.to_string()) {
+        return Some(tree.clone());
+    }
+    collect_use_bindings(tree, Vec::new(), imported);
+    None
+}
+
 impl<'ast> Visit<'ast> for PathVisitor<'_> {
     fn visit_item(&mut self, item: &'ast Item) {
         match self.cfg_context.evaluate_attributes(item_attributes(item)) {
@@ -144,8 +245,11 @@ impl<'ast> Visit<'ast> for PathVisitor<'_> {
             self.in_item_macro = !item_macro.mac.path.is_ident("macro_rules");
             self.cfg_guarded_macro = has_cfg_attribute(&item_macro.attrs);
         }
+        let outer_type_bindings = self.local_type_bindings.clone();
         collect_item_generic_bindings(item, &mut self.local_bindings);
+        collect_item_generic_bindings(item, &mut self.local_type_bindings);
         syn::visit::visit_item(self, item);
+        self.local_type_bindings = outer_type_bindings;
         self.local_bindings = outer_bindings;
         self.in_item_macro = outer_item_macro;
         self.cfg_guarded_macro = outer_cfg_guarded_macro;
@@ -189,7 +293,7 @@ impl<'ast> Visit<'ast> for PathVisitor<'_> {
             path: path.clone(),
             evidence_span: path.span().start(),
             requires_complete_resolution: false,
-            local_bindings: self.local_bindings.clone(),
+            local_bindings: self.bindings_hiding(path),
             aliases: self.aliases.clone(),
             glob_imports: self.glob_imports.clone(),
         });
@@ -204,12 +308,15 @@ impl<'ast> Visit<'ast> for PathVisitor<'_> {
         }
         let outer_bindings = self.local_bindings.clone();
         let outer_item_bindings = self.local_item_bindings.clone();
+        let outer_type_bindings = self.local_type_bindings.clone();
         let outer_aliases = self.aliases.clone();
         let outer_glob_imports = self.glob_imports.clone();
         let outer_macro_bindings = self.macro_bindings.clone();
         let outer_local_macro_bindings = self.local_macro_bindings.clone();
         let outer_safe_local_macro_bindings = self.safe_local_macro_bindings.clone();
         let outer_observing_local_macro_bindings = self.observing_local_macro_bindings.clone();
+        self.bind_block_types(block);
+        let mut block_uses = Vec::new();
         let mut block_scope_bindings = self.local_bindings.clone();
         for statement in &block.stmts {
             if let Stmt::Local(local) = statement
@@ -222,6 +329,11 @@ impl<'ast> Visit<'ast> for PathVisitor<'_> {
                     != CfgDecision::Inactive
             {
                 if let Item::Use(item) = item {
+                    collect_use_bindings(&item.tree, Vec::new(), &mut self.macro_bindings);
+                }
+                if let Item::Use(item) = item
+                    && let Some(item) = self.without_local_imports(item)
+                {
                     collect_use_aliases(
                         &item.tree,
                         Vec::new(),
@@ -234,7 +346,7 @@ impl<'ast> Visit<'ast> for PathVisitor<'_> {
                         item.leading_colon.is_some(),
                         &mut self.glob_imports,
                     );
-                    collect_use_bindings(&item.tree, Vec::new(), &mut self.macro_bindings);
+                    block_uses.push(item);
                 }
                 if let Item::Macro(item) = item
                     && let Some(ident) = &item.ident
@@ -270,17 +382,16 @@ impl<'ast> Visit<'ast> for PathVisitor<'_> {
                 }
             }
         }
+        for item in block_uses {
+            self.scoped_uses.push(ScopedUse {
+                item,
+                aliases: self.aliases.clone(),
+                glob_imports: self.glob_imports.clone(),
+            });
+        }
         for statement in &block.stmts {
             match statement {
-                Stmt::Item(Item::Use(item)) => {
-                    if self.cfg_context.evaluate_attributes(&item.attrs) != CfgDecision::Inactive {
-                        self.scoped_uses.push(ScopedUse {
-                            item: item.clone(),
-                            aliases: self.aliases.clone(),
-                            glob_imports: self.glob_imports.clone(),
-                        });
-                    }
-                }
+                Stmt::Item(Item::Use(_)) => {}
                 Stmt::Local(local) => {
                     self.visit_local(local);
                     collect_pattern_bindings(&local.pat, &mut self.local_bindings);
@@ -290,6 +401,7 @@ impl<'ast> Visit<'ast> for PathVisitor<'_> {
         }
         self.local_bindings = outer_bindings;
         self.local_item_bindings = outer_item_bindings;
+        self.local_type_bindings = outer_type_bindings;
         self.aliases = outer_aliases;
         self.glob_imports = outer_glob_imports;
         self.macro_bindings = outer_macro_bindings;
@@ -396,7 +508,10 @@ impl<'ast> Visit<'ast> for PathVisitor<'_> {
                 collect_pattern_bindings(&argument.pat, &mut self.local_bindings);
             }
         }
+        let outer_type_bindings = self.local_type_bindings.clone();
+        collect_generic_bindings(&function.sig.generics, &mut self.local_type_bindings);
         syn::visit::visit_impl_item_fn(self, function);
+        self.local_type_bindings = outer_type_bindings;
         self.local_bindings = outer_bindings;
     }
 
@@ -413,7 +528,10 @@ impl<'ast> Visit<'ast> for PathVisitor<'_> {
                 collect_pattern_bindings(&argument.pat, &mut self.local_bindings);
             }
         }
+        let outer_type_bindings = self.local_type_bindings.clone();
+        collect_generic_bindings(&function.sig.generics, &mut self.local_type_bindings);
         syn::visit::visit_trait_item_fn(self, function);
+        self.local_type_bindings = outer_type_bindings;
         self.local_bindings = outer_bindings;
     }
 
@@ -559,10 +677,10 @@ impl<'ast> Visit<'ast> for PathVisitor<'_> {
             if self.observe_attribute_paths {
                 for (path, evidence_span) in paths {
                     self.paths.push(ObservedPath {
-                        path,
                         evidence_span,
                         requires_complete_resolution: true,
-                        local_bindings: self.local_bindings.clone(),
+                        local_bindings: self.bindings_hiding(&path),
+                        path,
                         aliases: self.aliases.clone(),
                         glob_imports: self.glob_imports.clone(),
                     });

@@ -48,6 +48,11 @@ impl CfgContext {
         }
     }
 
+    /// Whether every cfg branch is observed at once.
+    pub(super) fn observes_all_branches(&self) -> bool {
+        self.source_union
+    }
+
     pub(super) fn evaluate_attributes(&self, attributes: &[Attribute]) -> CfgDecision {
         if self.source_union {
             return CfgDecision::Active;

@@ -2016,10 +2016,7 @@ fn should_source_union_observes_both_an_extern_crate_and_an_item_of_one_name() {
             module,
             "",
             "fn run() { imp::mem::drop(1) }",
-            vec![
-                ("crate::user", "crate::imp::mem", internal),
-                ("crate::user", "imp", external),
-            ],
+            vec![("crate::user", "imp", external)],
         ),
         (
             module,
@@ -2131,6 +2128,276 @@ fn should_source_union_observes_both_an_extern_crate_and_an_item_of_one_name() {
             expected,
             "{other_branch} {root_items} {user}"
         );
+    }
+}
+
+#[test]
+fn should_crate_names_take_precedence_over_root_modules_out_of_scope() {
+    let internal = "internal-module";
+    let external = "external-crate";
+    let cases = [
+        (
+            "mod imp { pub mod mem { pub fn drop(_: i32) {} } }",
+            "extern crate core as imp;\nfn run() { imp::mem::drop(1) }",
+            vec![("crate::user", "imp", external)],
+        ),
+        (
+            "mod core { pub mod mem { pub fn drop(_: i32) {} } }",
+            "fn run() { core::mem::drop(1) }",
+            vec![("crate::user", "core", external)],
+        ),
+        (
+            "mod core { pub mod mem { pub fn drop(_: i32) {} } }",
+            "use core::mem;",
+            vec![("crate::user", "core", external)],
+        ),
+        (
+            "mod core { pub mod mem { pub fn drop(_: i32) {} } }",
+            "use super::*;\nuse std::fmt::*;\nfn run() { core::mem::drop(1) }",
+            vec![
+                ("crate::user", "crate", internal),
+                ("crate::user", "crate::core::mem", internal),
+                ("crate::user", "std", external),
+            ],
+        ),
+        (
+            "mod core { pub mod mem { pub fn drop(_: i32) {} } }",
+            "use std::fmt::*;\nfn run() { core::mem::drop(1) }",
+            vec![
+                ("crate::user", "core", external),
+                ("crate::user", "std", external),
+            ],
+        ),
+        (
+            "mod imp { pub fn run() {} }",
+            "enum imp { A }\nfn run() { let _ = imp::A; }",
+            vec![],
+        ),
+    ];
+
+    for (root_items, user, expected) in cases {
+        // Arrange
+        let fixture = TempFixture::new("crate-name-shadowing");
+        fixture.write(
+            "src/main.rs",
+            &format!("mod user;\n{root_items}\nfn main() {{}}\n"),
+        );
+        fixture.write("src/user.rs", user);
+
+        // Act
+        let report = completed_json(&run_check(&fixture, "json"), 0);
+
+        // Assert
+        assert_eq!(dependency_targets(&report), expected, "{root_items} {user}");
+        assert_eq!(report["analysis_issues"], serde_json::json!([]));
+    }
+}
+
+#[test]
+fn should_block_scopes_hide_only_the_names_of_their_namespace() {
+    let internal = "internal-module";
+    let external = "external-crate";
+    let cases = [
+        (
+            "",
+            "fn run() { mod core { pub mod x { pub mod z { pub fn id() {} } } } use core::x as y; use y::z; z::id() }",
+            vec![],
+        ),
+        (
+            "mod other { pub fn id() {} }",
+            "use crate::other::id;\nfn run() { mod core { pub fn id() {} } use core::id; id() }",
+            vec![("crate::user", "crate::other", internal)],
+        ),
+        (
+            "",
+            "fn run() { { mod core {} } core::mem::drop(1) }",
+            vec![("crate::user", "core", external)],
+        ),
+        (
+            "",
+            "fn run() { mod core { pub fn id() {} } use core::id; id() }",
+            vec![],
+        ),
+        (
+            "",
+            "fn run() { mod core { pub mod x { pub fn id() {} } } use core::x as y; use y::id; id(); y::id() }",
+            vec![],
+        ),
+        (
+            "",
+            "fn run() { enum Kind { A } use Kind::A; let _ = A; }",
+            vec![],
+        ),
+        (
+            "",
+            "fn run() { enum Kind { A } use Kind::*; let _ = A; }",
+            vec![],
+        ),
+        (
+            "mod other { pub struct Item; }",
+            "fn run() { mod core { pub fn id() {} } use {core::id, crate::other::Item}; id(); let _ = Item; }",
+            vec![("crate::user", "crate::other", internal)],
+        ),
+        (
+            "",
+            "fn run() { mod core { pub fn id() {} } fn nested() { use core::id; id() } nested() }",
+            vec![],
+        ),
+        (
+            "",
+            "fn run() { mod core {} use ::core::mem; }",
+            vec![("crate::user", "core", external)],
+        ),
+        (
+            "",
+            "fn run() { fn core() {} use core::mem; }",
+            vec![("crate::user", "core", external)],
+        ),
+        (
+            "mod conf { pub fn load() -> i32 { 1 } pub fn more() {} }",
+            "use crate::conf;\nfn run() { let conf = conf::load(); conf::more(); }",
+            vec![
+                ("crate::user", "crate::conf", internal),
+                ("crate::user", "crate::conf", internal),
+                ("crate::user", "crate::conf", internal),
+            ],
+        ),
+        (
+            "",
+            "fn run(core: i32) { core::mem::drop(core) }",
+            vec![("crate::user", "core", external)],
+        ),
+        (
+            "trait Make { fn make(); }",
+            "fn run<core: crate::Make>() { core::make() }",
+            vec![("crate::user", "crate", internal)],
+        ),
+        (
+            "trait Make { fn make(); }",
+            "struct Item;\nimpl Item { fn run<core: crate::Make>() { core::make() } }",
+            vec![("crate::user", "crate", internal)],
+        ),
+        (
+            "trait Make { fn make(); }",
+            "trait Run { fn run<core: crate::Make>() { core::make() } }",
+            vec![("crate::user", "crate", internal)],
+        ),
+    ];
+
+    for (root_items, user, expected) in cases {
+        // Arrange
+        let fixture = TempFixture::new("crate-name-shadowing");
+        fixture.write(
+            "src/main.rs",
+            &format!("mod user;\n{root_items}\nfn main() {{}}\n"),
+        );
+        fixture.write("src/user.rs", user);
+
+        // Act
+        let report = completed_json(&run_check(&fixture, "json"), 0);
+
+        // Assert
+        assert_eq!(dependency_targets(&report), expected, "{root_items} {user}");
+        assert_eq!(report["analysis_issues"], serde_json::json!([]));
+    }
+}
+
+#[test]
+fn should_source_union_reaches_the_crate_behind_a_conditional_name() {
+    let internal = "internal-module";
+    let external = "external-crate";
+    let cases = [
+        (
+            "",
+            "#[cfg_attr(unix, cfg(windows))]\nmod core { pub mod mem { pub fn drop(_: i32) {} } }\nfn run() { core::mem::drop(1) }",
+            vec![
+                ("crate::user", "core", external),
+                ("crate::user", "crate::user::core::mem", internal),
+            ],
+        ),
+        (
+            "",
+            "fn run() { #[cfg(windows)] mod core { pub mod mem { pub fn drop(_: i32) {} } } core::mem::drop(1) }",
+            vec![("crate::user", "core", external)],
+        ),
+        (
+            "",
+            "fn run() { #[cfg(windows)] enum Kind { A } #[cfg(windows)] { use Kind::A; let _ = A; } }",
+            vec![],
+        ),
+        (
+            "",
+            "#[cfg(windows)]\nmod core { pub mod mem { pub fn drop(_: i32) {} } }\nfn run() { core::mem::drop(1) }",
+            vec![
+                ("crate::user", "core", external),
+                ("crate::user", "crate::user::core::mem", internal),
+            ],
+        ),
+        (
+            "",
+            "#[cfg(windows)]\nmod core { pub mod mem { pub fn drop(_: i32) {} } }\nuse core::mem;",
+            vec![
+                ("crate::user", "core", external),
+                ("crate::user", "crate::user::core::mem", internal),
+            ],
+        ),
+        (
+            "mod local { pub mod mem { pub fn drop(_: i32) {} } }",
+            "#[cfg(windows)]\nuse crate::local as core;\nfn run() { core::mem::drop(1) }",
+            vec![
+                ("crate::user", "core", external),
+                ("crate::user", "crate::local", internal),
+                ("crate::user", "crate::local::mem", internal),
+            ],
+        ),
+        (
+            "mod local { pub mod mem { pub fn drop(_: i32) {} } }",
+            "#[cfg(windows)]\nmod core {}\nfn run() { use crate::local as core; core::mem::drop(1) }",
+            vec![
+                ("crate::user", "crate::local", internal),
+                ("crate::user", "crate::local::mem", internal),
+            ],
+        ),
+        (
+            "",
+            "#[cfg(windows)]\nenum core { A }\nfn run() { core::mem::drop(1) }",
+            vec![("crate::user", "core", external)],
+        ),
+        (
+            "",
+            "#[cfg(windows)]\nmod core { pub mod mem { pub fn drop(_: i32) {} } }\n#[cfg(not(windows))]\nmod core { pub mod mem { pub fn drop(_: i32) {} } }\nfn run() { core::mem::drop(1) }",
+            vec![("crate::user", "crate::user::core::mem", internal)],
+        ),
+        (
+            "",
+            "mod core { pub mod mem { pub fn drop(_: i32) {} } }\nfn run() { core::mem::drop(1) }",
+            vec![("crate::user", "crate::user::core::mem", internal)],
+        ),
+    ];
+
+    for (root_items, user, expected) in cases {
+        // Arrange
+        let fixture = TempFixture::new("crate-name-shadowing");
+        fixture.write(
+            "src/main.rs",
+            &format!("mod user;\n{root_items}\nfn main() {{}}\n"),
+        );
+        fixture.write("src/user.rs", user);
+
+        // Act
+        let report = completed_json(
+            &run_check_with(
+                &fixture,
+                "bin",
+                "json",
+                &["--analysis-profile", "source-union"],
+            ),
+            0,
+        );
+
+        // Assert
+        assert_eq!(dependency_targets(&report), expected, "{root_items} {user}");
+        assert_eq!(report["analysis_issues"], serde_json::json!([]));
     }
 }
 

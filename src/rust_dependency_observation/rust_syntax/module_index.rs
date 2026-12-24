@@ -91,19 +91,81 @@ pub(crate) fn declared_type_names(file: &File, cfg_context: &CfgContext) -> BTre
     file.items
         .iter()
         .filter(|item| {
-            matches!(
-                item,
-                Item::Enum(_)
-                    | Item::Mod(_)
-                    | Item::Struct(_)
-                    | Item::Trait(_)
-                    | Item::TraitAlias(_)
-                    | Item::Type(_)
-                    | Item::Union(_)
-            ) && cfg_context.evaluate_attributes(item_attributes(item)) != CfgDecision::Inactive
+            declares_type(item)
+                && cfg_context.evaluate_attributes(item_attributes(item)) != CfgDecision::Inactive
         })
         .filter_map(declared_item_name)
         .collect()
+}
+
+pub(super) fn declares_type(item: &Item) -> bool {
+    matches!(
+        item,
+        Item::Enum(_)
+            | Item::Mod(_)
+            | Item::Struct(_)
+            | Item::Trait(_)
+            | Item::TraitAlias(_)
+            | Item::Type(_)
+            | Item::Union(_)
+    )
+}
+
+/// Names that no item binds in some cfg branch, when every branch is observed at once. Only a
+/// pair of `cfg(x)` and `cfg(not(x))` is recognized as binding the name in every branch.
+pub(crate) fn conditional_names<'a>(
+    items: impl IntoIterator<Item = &'a Item>,
+    cfg_context: &CfgContext,
+) -> BTreeSet<String> {
+    if !cfg_context.observes_all_branches() {
+        return BTreeSet::new();
+    }
+    let mut conditions: BTreeMap<String, Vec<Vec<String>>> = BTreeMap::new();
+    for item in items {
+        let mut names = BTreeSet::new();
+        match item {
+            Item::Use(item) => collect_use_bindings(&item.tree, Vec::new(), &mut names),
+            Item::ExternCrate(_) => names.extend(declared_item_name(item)),
+            _ if declares_type(item) => names.extend(declared_item_name(item)),
+            _ => {}
+        }
+        let predicates = item_attributes(item)
+            .iter()
+            .filter(|attribute| {
+                attribute.path().is_ident("cfg")
+                    || cfg_context
+                        .active_cfg_attr_contents(attribute)
+                        .iter()
+                        .any(|applied| applied.path().is_ident("cfg"))
+            })
+            .filter_map(|attribute| attribute.meta.require_list().ok())
+            .map(|predicate| predicate.tokens.to_string())
+            .collect::<Vec<_>>();
+        for name in names {
+            conditions.entry(name).or_default().push(predicates.clone());
+        }
+    }
+    conditions
+        .into_iter()
+        .filter(|(_, bindings)| {
+            !bindings.iter().any(|predicates| match &predicates[..] {
+                [] => true,
+                [predicate] => negated_predicate(predicate).is_some_and(|negated| {
+                    bindings.iter().any(|other| other[..] == [negated.clone()])
+                }),
+                _ => false,
+            })
+        })
+        .map(|(name, _)| name)
+        .collect()
+}
+
+/// The `x` of `not(x)`.
+fn negated_predicate(predicate: &str) -> Option<String> {
+    match syn::parse_str::<syn::Meta>(predicate) {
+        Ok(syn::Meta::List(list)) if list.path.is_ident("not") => Some(list.tokens.to_string()),
+        _ => None,
+    }
 }
 
 /// Names of items declared in the value namespace only.
