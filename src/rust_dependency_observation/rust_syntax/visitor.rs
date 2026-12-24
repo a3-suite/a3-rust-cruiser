@@ -225,7 +225,7 @@ fn split_local_imports(
     if !local_types.contains(&root.to_string()) {
         return Some(tree.clone());
     }
-    collect_use_bindings(tree, Vec::new(), imported);
+    collect_use_bindings(tree, imported);
     None
 }
 
@@ -327,23 +327,13 @@ impl<'ast> Visit<'ast> for PathVisitor<'_> {
                     != CfgDecision::Inactive
             {
                 if let Item::Use(item) = item {
-                    collect_use_bindings(&item.tree, Vec::new(), &mut self.macro_bindings);
+                    collect_use_bindings(&item.tree, &mut self.macro_bindings);
                 }
                 if let Item::Use(item) = item
                     && let Some(item) = self.without_local_imports(item)
                 {
-                    collect_use_aliases(
-                        &item.tree,
-                        Vec::new(),
-                        item.leading_colon.is_some(),
-                        &mut self.aliases,
-                    );
-                    collect_use_glob_imports(
-                        &item.tree,
-                        Vec::new(),
-                        item.leading_colon.is_some(),
-                        &mut self.glob_imports,
-                    );
+                    collect_use_aliases(&item, &mut self.aliases);
+                    collect_use_glob_imports(&item, &mut self.glob_imports);
                     block_uses.push(item);
                 }
                 if let Item::Macro(item) = item

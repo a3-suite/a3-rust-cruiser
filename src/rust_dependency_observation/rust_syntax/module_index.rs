@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use syn::{Attribute, File, Item, UseTree};
+use syn::{Attribute, File, Item, ItemUse, UseTree};
 
 use super::super::cfg_context::{CfgContext, CfgDecision};
+use super::use_tree::use_leaves;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct UseAlias {
@@ -39,32 +40,6 @@ pub(crate) fn item_attributes(item: &Item) -> &[Attribute] {
     }
 }
 
-pub(crate) fn flatten_use_tree(tree: &UseTree, prefix: Vec<String>, paths: &mut Vec<Vec<String>>) {
-    match tree {
-        UseTree::Path(path) => {
-            let mut next = prefix;
-            next.push(path.ident.to_string());
-            flatten_use_tree(&path.tree, next, paths);
-        }
-        UseTree::Name(name) => {
-            let mut path = prefix;
-            path.push(name.ident.to_string());
-            paths.push(path);
-        }
-        UseTree::Rename(rename) => {
-            let mut path = prefix;
-            path.push(rename.ident.to_string());
-            paths.push(path);
-        }
-        UseTree::Glob(_) => paths.push(prefix),
-        UseTree::Group(group) => {
-            for item in &group.items {
-                flatten_use_tree(item, prefix.clone(), paths);
-            }
-        }
-    }
-}
-
 pub(crate) fn declared_item_names(file: &File, cfg_context: &CfgContext) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     for item in &file.items {
@@ -73,7 +48,7 @@ pub(crate) fn declared_item_names(file: &File, cfg_context: &CfgContext) -> BTre
         }
         let name = match item {
             Item::Use(item) => {
-                collect_use_bindings(&item.tree, Vec::new(), &mut names);
+                collect_use_bindings(&item.tree, &mut names);
                 None
             }
             _ => declared_item_name(item),
@@ -124,7 +99,7 @@ pub(crate) fn conditional_names<'a>(
     for item in items {
         let mut names = BTreeSet::new();
         match item {
-            Item::Use(item) => collect_use_bindings(&item.tree, Vec::new(), &mut names),
+            Item::Use(item) => collect_use_bindings(&item.tree, &mut names),
             Item::ExternCrate(_) => names.extend(declared_item_name(item)),
             _ if declares_type(item) => names.extend(declared_item_name(item)),
             _ => {}
@@ -201,12 +176,13 @@ pub(crate) fn public_use_bindings(file: &File, cfg_context: &CfgContext) -> Vec<
         if let Item::Use(item) = item
             && is_crate_visible(&item.vis)
         {
-            collect_use_bindings_with_paths(
-                &item.tree,
-                Vec::new(),
-                item.leading_colon.is_some(),
-                &mut bindings,
-            );
+            bindings.extend(use_leaves(&item.tree).into_iter().filter_map(|leaf| {
+                Some(UseBinding {
+                    name: leaf.name?,
+                    path: leaf.path,
+                    absolute_external: item.leading_colon.is_some(),
+                })
+            }));
         }
     }
     bindings
@@ -219,12 +195,7 @@ pub(crate) fn glob_imports(file: &File, cfg_context: &CfgContext) -> Vec<UseAlia
             continue;
         }
         if let Item::Use(item) = item {
-            collect_use_glob_imports(
-                &item.tree,
-                Vec::new(),
-                item.leading_colon.is_some(),
-                &mut imports,
-            );
+            collect_use_glob_imports(item, &mut imports);
         }
     }
     imports
@@ -239,12 +210,7 @@ pub(crate) fn public_glob_imports(file: &File, cfg_context: &CfgContext) -> Vec<
         if let Item::Use(item) = item
             && is_crate_visible(&item.vis)
         {
-            collect_use_glob_imports(
-                &item.tree,
-                Vec::new(),
-                item.leading_colon.is_some(),
-                &mut imports,
-            );
+            collect_use_glob_imports(item, &mut imports);
         }
     }
     imports
@@ -314,7 +280,7 @@ pub(crate) fn declared_macro_bindings(file: &File, cfg_context: &CfgContext) -> 
             bindings.insert(ident.to_string());
         }
         if let Item::Use(item) = item {
-            collect_use_bindings(&item.tree, Vec::new(), &mut bindings);
+            collect_use_bindings(&item.tree, &mut bindings);
         }
     }
     bindings
@@ -383,113 +349,16 @@ pub(crate) fn has_no_implicit_prelude(file: &File) -> bool {
         .any(|attribute| attribute.path().is_ident("no_implicit_prelude"))
 }
 
-pub(super) fn collect_use_bindings(
-    tree: &UseTree,
-    prefix: Vec<String>,
-    names: &mut BTreeSet<String>,
-) {
-    match tree {
-        UseTree::Path(path) => {
-            let mut next = prefix;
-            next.push(path.ident.to_string());
-            collect_use_bindings(&path.tree, next, names);
-        }
-        UseTree::Name(name) if name.ident == "self" => {
-            if let Some(binding) = prefix.last() {
-                names.insert(binding.clone());
-            }
-        }
-        UseTree::Name(name) => {
-            names.insert(name.ident.to_string());
-        }
-        UseTree::Rename(rename) => {
-            names.insert(rename.rename.to_string());
-        }
-        UseTree::Glob(_) => {}
-        UseTree::Group(group) => {
-            for item in &group.items {
-                collect_use_bindings(item, prefix.clone(), names);
-            }
-        }
-    }
+/// Adds the names that `tree` binds.
+pub(super) fn collect_use_bindings(tree: &UseTree, names: &mut BTreeSet<String>) {
+    names.extend(use_leaves(tree).into_iter().filter_map(|leaf| leaf.name));
 }
 
-pub(super) fn collect_use_bindings_with_paths(
-    tree: &UseTree,
-    prefix: Vec<String>,
-    absolute_external: bool,
-    bindings: &mut Vec<UseBinding>,
-) {
-    match tree {
-        UseTree::Path(path) => {
-            let mut next = prefix;
-            next.push(path.ident.to_string());
-            collect_use_bindings_with_paths(&path.tree, next, absolute_external, bindings);
+pub(super) fn collect_use_glob_imports(item: &ItemUse, imports: &mut Vec<UseAlias>) {
+    for leaf in use_leaves(&item.tree) {
+        if leaf.name.is_none() {
+            insert_use_alias(imports, item, leaf.path);
         }
-        UseTree::Name(name) if name.ident == "self" => {
-            if let Some(binding) = prefix.last() {
-                bindings.push(UseBinding {
-                    name: binding.clone(),
-                    path: prefix,
-                    absolute_external,
-                });
-            }
-        }
-        UseTree::Name(name) => {
-            let mut path = prefix;
-            let name = name.ident.to_string();
-            path.push(name.clone());
-            bindings.push(UseBinding {
-                name,
-                path,
-                absolute_external,
-            });
-        }
-        UseTree::Rename(rename) => {
-            let mut path = prefix;
-            path.push(rename.ident.to_string());
-            bindings.push(UseBinding {
-                name: rename.rename.to_string(),
-                path,
-                absolute_external,
-            });
-        }
-        UseTree::Glob(_) => {}
-        UseTree::Group(group) => {
-            for item in &group.items {
-                collect_use_bindings_with_paths(item, prefix.clone(), absolute_external, bindings);
-            }
-        }
-    }
-}
-
-pub(super) fn collect_use_glob_imports(
-    tree: &UseTree,
-    prefix: Vec<String>,
-    absolute_external: bool,
-    imports: &mut Vec<UseAlias>,
-) {
-    match tree {
-        UseTree::Path(path) => {
-            let mut next = prefix;
-            next.push(path.ident.to_string());
-            collect_use_glob_imports(&path.tree, next, absolute_external, imports);
-        }
-        UseTree::Glob(_) => {
-            let alias = UseAlias {
-                path: prefix,
-                absolute_external,
-            };
-            if !imports.contains(&alias) {
-                imports.push(alias);
-            }
-        }
-        UseTree::Group(group) => {
-            for item in &group.items {
-                collect_use_glob_imports(item, prefix.clone(), absolute_external, imports);
-            }
-        }
-        UseTree::Name(_) | UseTree::Rename(_) => {}
     }
 }
 
@@ -533,82 +402,27 @@ pub(crate) fn use_aliases(
         if let Item::Use(item) = item
             && cfg_context.evaluate_attributes(&item.attrs) != CfgDecision::Inactive
         {
-            collect_use_aliases(
-                &item.tree,
-                Vec::new(),
-                item.leading_colon.is_some(),
-                &mut aliases,
-            );
+            collect_use_aliases(item, &mut aliases);
         }
     }
     aliases
 }
 
-pub(super) fn collect_use_aliases(
-    tree: &UseTree,
-    prefix: Vec<String>,
-    absolute_external: bool,
-    aliases: &mut BTreeMap<String, Vec<UseAlias>>,
-) {
-    match tree {
-        UseTree::Path(path) => {
-            let mut next = prefix;
-            next.push(path.ident.to_string());
-            collect_use_aliases(&path.tree, next, absolute_external, aliases);
-        }
-        UseTree::Name(name) if name.ident == "self" => {
-            if let Some(binding) = prefix.last() {
-                insert_use_alias(
-                    aliases,
-                    binding.clone(),
-                    UseAlias {
-                        path: prefix,
-                        absolute_external,
-                    },
-                );
-            }
-        }
-        UseTree::Name(name) => {
-            let mut path = prefix;
-            path.push(name.ident.to_string());
-            insert_use_alias(
-                aliases,
-                name.ident.to_string(),
-                UseAlias {
-                    path,
-                    absolute_external,
-                },
-            );
-        }
-        UseTree::Rename(rename) => {
-            let mut path = prefix;
-            path.push(rename.ident.to_string());
-            insert_use_alias(
-                aliases,
-                rename.rename.to_string(),
-                UseAlias {
-                    path,
-                    absolute_external,
-                },
-            );
-        }
-        UseTree::Glob(_) => {}
-        UseTree::Group(group) => {
-            for item in &group.items {
-                collect_use_aliases(item, prefix.clone(), absolute_external, aliases);
-            }
+pub(super) fn collect_use_aliases(item: &ItemUse, aliases: &mut BTreeMap<String, Vec<UseAlias>>) {
+    for leaf in use_leaves(&item.tree) {
+        if let Some(name) = leaf.name {
+            insert_use_alias(aliases.entry(name).or_default(), item, leaf.path);
         }
     }
 }
 
-fn insert_use_alias(
-    aliases: &mut BTreeMap<String, Vec<UseAlias>>,
-    binding: String,
-    alias: UseAlias,
-) {
-    let candidates = aliases.entry(binding).or_default();
-    if !candidates.contains(&alias) {
-        candidates.push(alias);
+fn insert_use_alias(aliases: &mut Vec<UseAlias>, item: &ItemUse, path: Vec<String>) {
+    let alias = UseAlias {
+        path,
+        absolute_external: item.leading_colon.is_some(),
+    };
+    if !aliases.contains(&alias) {
+        aliases.push(alias);
     }
 }
 
@@ -627,31 +441,4 @@ pub(crate) fn syn_path_segments(path: &syn::Path) -> Vec<String> {
         .iter()
         .map(|segment| segment.ident.to_string())
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::flatten_use_tree;
-
-    #[test]
-    fn should_flatten_nested_use_tree_paths_without_losing_prefix() {
-        // Arrange
-        let item: syn::ItemUse =
-            syn::parse_str("use crate::api::{self, Client as ClientAlias, prelude::*};")
-                .expect("the use tree fixture must parse");
-        let mut paths = Vec::new();
-
-        // Act
-        flatten_use_tree(&item.tree, Vec::new(), &mut paths);
-
-        // Assert
-        assert_eq!(
-            paths,
-            vec![
-                vec!["crate", "api", "self"],
-                vec!["crate", "api", "Client"],
-                vec!["crate", "api", "prelude"],
-            ]
-        );
-    }
 }

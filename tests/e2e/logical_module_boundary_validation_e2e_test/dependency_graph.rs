@@ -2194,6 +2194,49 @@ fn should_crate_names_take_precedence_over_root_modules_out_of_scope() {
 }
 
 #[test]
+fn should_globs_and_self_imports_read_only_the_type_namespace() {
+    let internal = "internal-module";
+    let external = "external-crate";
+    let cases = [
+        (
+            "extern crate core as imp;\nfn imp() {}",
+            "use crate::imp::*;",
+            vec![("crate::user", "imp", external)],
+        ),
+        (
+            "",
+            "macro_rules! imp { () => {} }\nmod imp { pub fn run() {} }\nuse imp::*;",
+            vec![("crate::user", "crate::user::imp", internal)],
+        ),
+        (
+            "mod api { pub mod inner { pub fn run() {} } }",
+            "use crate::api::{self as renamed};\nfn run() { renamed::inner::run() }",
+            vec![
+                ("crate::user", "crate::api", internal),
+                ("crate::user", "crate::api::inner", internal),
+            ],
+        ),
+    ];
+
+    for (root_items, user, expected) in cases {
+        // Arrange
+        let fixture = TempFixture::new("type-namespace-imports");
+        fixture.write(
+            "src/main.rs",
+            &format!("mod user;\n{root_items}\nfn main() {{}}\n"),
+        );
+        fixture.write("src/user.rs", user);
+
+        // Act
+        let report = completed_json(&run_check(&fixture, "json"), 0);
+
+        // Assert
+        assert_eq!(dependency_targets(&report), expected, "{root_items} {user}");
+        assert_eq!(report["analysis_issues"], serde_json::json!([]));
+    }
+}
+
+#[test]
 fn should_block_scopes_hide_only_the_names_of_their_namespace() {
     let internal = "internal-module";
     let external = "external-crate";

@@ -5,6 +5,7 @@ mod macro_safety;
 mod macro_syntax;
 mod module_index;
 mod pattern_item_macro;
+mod use_tree;
 mod visitor;
 
 pub(super) use crate_names::CrateNames;
@@ -18,8 +19,9 @@ pub(super) use macro_syntax::{resolves_to_standard_thread_local, thread_local_de
 pub(super) use module_index::{
     UseAlias, UseBinding, conditional_names, declared_external_crate_aliases, declared_item_names,
     declared_macro_bindings, declared_self_crate_aliases, declared_type_names,
-    declared_value_names, flatten_use_tree, glob_imports, has_no_implicit_prelude,
-    has_path_attribute, is_crate_visible, item_attributes, local_macro_bindings, path_to_string,
-    public_glob_imports, public_item_names, public_use_bindings, syn_path_segments, use_aliases,
+    declared_value_names, glob_imports, has_no_implicit_prelude, has_path_attribute,
+    is_crate_visible, item_attributes, local_macro_bindings, path_to_string, public_glob_imports,
+    public_item_names, public_use_bindings, syn_path_segments, use_aliases,
 };
+pub(super) use use_tree::use_leaves;
 pub(super) use visitor::{ObservedPath, PathVisitor, ScopedUse};

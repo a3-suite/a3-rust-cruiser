@@ -8,15 +8,15 @@ use syn::{Item, ItemUse};
 use super::super::{
     cfg_context::CfgDecision,
     rust_syntax::{
-        ObservedPath, PathVisitor, ScopedUse, declared_macro_bindings, flatten_use_tree,
-        is_crate_visible, known_language_name, known_prelude_name, local_macro_safety_bindings,
-        path_to_string, syn_path_segments,
+        ObservedPath, PathVisitor, ScopedUse, declared_macro_bindings, is_crate_visible,
+        known_language_name, known_prelude_name, local_macro_safety_bindings, path_to_string,
+        syn_path_segments, use_leaves,
     },
 };
 use super::{
     ModuleVariant, Observer,
     crate_index::CrateIndex,
-    path_resolution::{PathResolver, ResolutionScope},
+    path_resolution::{PathResolver, Resolution, ResolutionScope},
 };
 use crate::boundary_validation::{
     AnalysisIssue, AnalysisProfile, Dependency, DependencyKind, SourceEvidence, TargetScope,
@@ -289,16 +289,15 @@ impl Observer {
                 glob_imports: &observed_path.glob_imports,
             };
             let resolver = PathResolver::new(index, &self.exported_items);
-            let mut resolved = resolver.resolve_path(
+            let mut resolution = resolver.resolve_path(
                 source_id,
                 variant,
                 &observed_scope,
                 &path_segments,
                 path.leading_colon.is_some(),
             );
-            if let Some(issue) = self.take_root_ambiguity(
-                &resolver,
-                &mut resolved,
+            if let Some(issue) = self.settle_root_ambiguity(
+                &mut resolution,
                 analysis_profile,
                 source_id,
                 self.evidence(&variant.path, evidence_span),
@@ -308,6 +307,7 @@ impl Observer {
                 issues.push(issue);
                 continue;
             }
+            let resolved = resolution.targets;
             let may_reference_internal = resolver.may_reference_internal_module(
                 source_id,
                 &observed_path.aliases,
@@ -453,29 +453,29 @@ impl Observer {
     /// Reports a path whose root an alias of unknown namespace and an internal glob may both bind,
     /// with every internal candidate; source-union observes all of them instead.
     #[allow(clippy::too_many_arguments)]
-    fn take_root_ambiguity(
+    fn settle_root_ambiguity(
         &self,
-        resolver: &PathResolver<'_>,
-        resolved: &mut Vec<(String, TargetScope)>,
+        resolution: &mut Resolution,
         analysis_profile: AnalysisProfile,
         source_id: &str,
         evidence: SourceEvidence,
         path: &[String],
         kind: DependencyKind,
     ) -> Option<AnalysisIssue> {
-        let ambiguous = resolver.take_ambiguous_root_targets();
+        let ambiguous = std::mem::take(&mut resolution.ambiguous_root_targets);
         if ambiguous.is_empty() {
             return None;
         }
         if analysis_profile != AnalysisProfile::Compilation {
-            resolved.extend(
+            resolution.targets.extend(
                 ambiguous
                     .into_iter()
                     .map(|target| (target, TargetScope::InternalModule)),
             );
             return None;
         }
-        let mut candidate_targets = resolved
+        let mut candidate_targets = resolution
+            .targets
             .iter()
             .filter(|(_, scope)| *scope == TargetScope::InternalModule)
             .map(|(target, _)| target.clone())
@@ -516,32 +516,32 @@ impl Observer {
         } else {
             DependencyKind::Import
         };
-        let mut paths = Vec::new();
-        flatten_use_tree(&use_item.tree, Vec::new(), &mut paths);
-        for path in paths {
+        for leaf in use_leaves(&use_item.tree) {
+            let path = leaf.resolution_path();
+            let reported_path = leaf.reported_path();
             if path.len() == 1 && source_variant.local_macro_bindings.contains(&path[0]) {
                 continue;
             }
             let resolver = PathResolver::new(index, &self.exported_items).for_imports();
-            let mut resolved = resolver.resolve_path(
+            let mut resolution = resolver.resolve_path(
                 source_id,
                 source_variant,
                 resolution_scope,
                 &path,
                 use_item.leading_colon.is_some(),
             );
-            if let Some(issue) = self.take_root_ambiguity(
-                &resolver,
-                &mut resolved,
+            if let Some(issue) = self.settle_root_ambiguity(
+                &mut resolution,
                 analysis_profile,
                 source_id,
                 self.evidence(&source_variant.path, use_item.span().start()),
-                &path,
+                &reported_path,
                 kind,
             ) {
                 issues.push(issue);
                 continue;
             }
+            let mut resolved = resolution.targets;
             if resolved.is_empty()
                 && let Some(first) = path
                     .first()
@@ -564,7 +564,10 @@ impl Observer {
                 } else {
                     "analysis.unsupported-name-resolution"
                 };
-                let reason = format!("unable to resolve use path {}", path_to_string(&path));
+                let reason = format!(
+                    "unable to resolve use path {}",
+                    path_to_string(&reported_path)
+                );
                 let evidence = self.evidence(&source_variant.path, use_item.span().start());
                 let candidate_targets = resolver.candidate_targets_for_path(
                     source_id,

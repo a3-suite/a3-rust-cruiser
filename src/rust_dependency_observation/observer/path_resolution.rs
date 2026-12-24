@@ -1,4 +1,3 @@
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{ModuleVariant, UseAlias, UseBinding, crate_index::CrateIndex};
@@ -10,8 +9,39 @@ pub(super) struct PathResolver<'a> {
     /// Whether the resolved paths are imported. An import binds its last name in every namespace,
     /// while a path in an expression or a type reads only one.
     imports: bool,
+}
+
+/// What a path may depend on.
+#[derive(Default)]
+pub(super) struct Resolution {
+    pub(super) targets: Vec<(String, TargetScope)>,
     /// Internal glob targets that may bind a path root an alias of unknown namespace also binds.
-    ambiguous_root_targets: RefCell<Vec<String>>,
+    pub(super) ambiguous_root_targets: Vec<String>,
+}
+
+impl Resolution {
+    fn external(name: &str) -> Self {
+        vec![(name.to_owned(), TargetScope::ExternalCrate)].into()
+    }
+
+    fn internal(module: String) -> Self {
+        vec![(module, TargetScope::InternalModule)].into()
+    }
+
+    fn extend(&mut self, other: Self) {
+        self.targets.extend(other.targets);
+        self.ambiguous_root_targets
+            .extend(other.ambiguous_root_targets);
+    }
+}
+
+impl From<Vec<(String, TargetScope)>> for Resolution {
+    fn from(targets: Vec<(String, TargetScope)>) -> Self {
+        Self {
+            targets,
+            ambiguous_root_targets: Vec::new(),
+        }
+    }
 }
 
 pub(super) struct ResolutionScope<'a> {
@@ -36,7 +66,6 @@ impl<'a> PathResolver<'a> {
             index,
             exported_items,
             imports: false,
-            ambiguous_root_targets: RefCell::new(Vec::new()),
         }
     }
 
@@ -45,11 +74,6 @@ impl<'a> PathResolver<'a> {
             imports: true,
             ..self
         }
-    }
-
-    /// The internal targets that make the last resolved path ambiguous, if any.
-    pub(super) fn take_ambiguous_root_targets(&self) -> Vec<String> {
-        self.ambiguous_root_targets.take()
     }
 
     /// Whether an external crate can root `path`: a path of one segment reads the type namespace
@@ -111,13 +135,16 @@ impl<'a> PathResolver<'a> {
     ) -> Vec<String> {
         let mut candidates = BTreeSet::new();
         for end in (1..path.len()).rev() {
-            for (target, scope) in self.resolve_path(
-                source_id,
-                source_variant,
-                resolution_scope,
-                &path[..end],
-                leading_colon,
-            ) {
+            for (target, scope) in self
+                .resolve_path(
+                    source_id,
+                    source_variant,
+                    resolution_scope,
+                    &path[..end],
+                    leading_colon,
+                )
+                .targets
+            {
                 if scope == TargetScope::InternalModule && target != source_id {
                     candidates.insert(target);
                 }
@@ -128,16 +155,19 @@ impl<'a> PathResolver<'a> {
         }
         if candidates.is_empty() {
             for glob in resolution_scope.glob_imports {
-                for (target, target_scope) in self.resolve_path(
-                    source_id,
-                    source_variant,
-                    &ResolutionScope {
-                        aliases: resolution_scope.aliases,
-                        glob_imports: &[],
-                    },
-                    &glob.path,
-                    glob.absolute_external,
-                ) {
+                for (target, target_scope) in self
+                    .resolve_path(
+                        source_id,
+                        source_variant,
+                        &ResolutionScope {
+                            aliases: resolution_scope.aliases,
+                            glob_imports: &[],
+                        },
+                        &glob.path,
+                        glob.absolute_external,
+                    )
+                    .targets
+                {
                     if target_scope == TargetScope::InternalModule && target != source_id {
                         candidates.insert(target);
                     }
@@ -154,7 +184,7 @@ impl<'a> PathResolver<'a> {
         scope: &ResolutionScope<'_>,
         path: &[String],
         absolute_external: bool,
-    ) -> Vec<(String, TargetScope)> {
+    ) -> Resolution {
         let context = PathResolutionContext {
             source_module,
             source_variant,
@@ -170,7 +200,7 @@ impl<'a> PathResolver<'a> {
         context: &PathResolutionContext<'_>,
         path: &[String],
         absolute_external: bool,
-    ) -> Vec<(String, TargetScope)> {
+    ) -> Resolution {
         resolve_path_inner(self, context, path, absolute_external, 0)
     }
 }
@@ -181,7 +211,7 @@ fn resolve_path_inner(
     path: &[String],
     absolute_external: bool,
     alias_depth: usize,
-) -> Vec<(String, TargetScope)> {
+) -> Resolution {
     let mut resolved = resolve_bound_path(resolver, context, path, absolute_external, alias_depth);
     // A cfg branch where this module does not bind the name reaches the crate behind it, unless an
     // alias of an inner scope hides both.
@@ -192,8 +222,8 @@ fn resolve_path_inner(
         && resolver.may_name_external_crate(path)
     {
         let external = (first.clone(), TargetScope::ExternalCrate);
-        if !resolved.contains(&external) {
-            resolved.push(external);
+        if !resolved.targets.contains(&external) {
+            resolved.targets.push(external);
         }
     }
     resolved
@@ -205,21 +235,21 @@ fn resolve_bound_path(
     path: &[String],
     absolute_external: bool,
     alias_depth: usize,
-) -> Vec<(String, TargetScope)> {
+) -> Resolution {
     if path.is_empty() {
-        return Vec::new();
+        return Resolution::default();
     }
     let names_self_crate = resolver.index.self_crate_aliases.contains(&path[0]);
     if absolute_external && !names_self_crate {
         let first = &path[0];
         return if resolver.index.crate_names.contains(first) {
-            vec![(first.clone(), TargetScope::ExternalCrate)]
+            Resolution::external(first)
         } else {
-            Vec::new()
+            Resolution::default()
         };
     }
     if alias_depth > resolver.index.records.len() {
-        return Vec::new();
+        return Resolution::default();
     }
     if names_self_crate || context.source_variant.self_crate_aliases.contains(&path[0]) {
         let mut crate_path = vec!["crate".to_owned()];
@@ -234,7 +264,9 @@ fn resolve_bound_path(
                     .external_crate_aliases
                     .contains(&path[0])
         {
-            resolved.push((path[0].clone(), TargetScope::ExternalCrate));
+            resolved
+                .targets
+                .push((path[0].clone(), TargetScope::ExternalCrate));
         }
         return resolved;
     }
@@ -243,7 +275,7 @@ fn resolve_bound_path(
         // A path of two or more segments resolves its root in the type namespace, where a glob
         // import can still provide the name when the alias binds only a value.
         let glob_may_bind_root = path.len() > 1 && !context.glob_imports.is_empty();
-        let mut resolved = Vec::new();
+        let mut resolved = Resolution::default();
         // Another cfg branch of this module may bind the name by `extern crate`, unless the alias
         // comes from an inner scope and hides both.
         if may_name_extern_crate
@@ -253,7 +285,9 @@ fn resolve_bound_path(
                 .contains(&path[0])
             && context.source_variant.use_aliases.get(&path[0]) == Some(candidates)
         {
-            resolved.push((path[0].clone(), TargetScope::ExternalCrate));
+            resolved
+                .targets
+                .push((path[0].clone(), TargetScope::ExternalCrate));
         }
         let mut unknown_namespace = false;
         let mut type_bound = false;
@@ -280,18 +314,14 @@ fn resolve_bound_path(
         }
         if unknown_namespace {
             // Only an internal glob proves the name exists; an external glob resolves any name.
-            if let Some(glob_resolved) = resolve_glob_path(resolver, context, path, alias_depth) {
-                let ambiguous = glob_resolved
-                    .into_iter()
-                    .filter(|target| {
-                        target.1 == TargetScope::InternalModule && !resolved.contains(target)
-                    })
-                    .map(|(target, _)| target);
-                resolver
-                    .ambiguous_root_targets
-                    .borrow_mut()
-                    .extend(ambiguous);
-            }
+            let ambiguous = resolve_glob_path(resolver, context, path, alias_depth)
+                .into_iter()
+                .filter(|target| {
+                    target.1 == TargetScope::InternalModule && !resolved.targets.contains(target)
+                })
+                .map(|(target, _)| target)
+                .collect::<Vec<_>>();
+            resolved.ambiguous_root_targets.extend(ambiguous);
             return resolved;
         }
     }
@@ -305,7 +335,7 @@ fn resolve_bound_path(
                 .take_while(|segment| segment.as_str() == "super")
                 .count();
             if current.len() <= super_count {
-                return Vec::new();
+                return Resolution::default();
             }
             current.truncate(current.len() - super_count);
             (current.join("::"), &path[super_count..])
@@ -325,7 +355,7 @@ fn resolve_bound_path(
                     .external_crate_aliases
                     .contains(first)
             {
-                return vec![(first.to_owned(), TargetScope::ExternalCrate)];
+                return Resolution::external(first);
             } else if first == "Self"
                 || if path.len() > 1 {
                     &context.source_variant.declared_type_items
@@ -334,15 +364,11 @@ fn resolve_bound_path(
                 }
                 .contains(first)
             {
-                return vec![(
-                    context.source_module.to_owned(),
-                    TargetScope::InternalModule,
-                )];
+                return Resolution::internal(context.source_module.to_owned());
             } else if !is_external_crate && is_module("crate") {
                 ("crate".to_owned(), path)
             } else {
-                let mut resolved =
-                    resolve_glob_path(resolver, context, path, alias_depth).unwrap_or_default();
+                let mut resolved = resolve_glob_path(resolver, context, path, alias_depth);
                 // An external glob resolves any name, so it does not prove that it hides a crate.
                 if is_external_crate {
                     resolved.retain(|(_, scope)| *scope == TargetScope::InternalModule);
@@ -350,14 +376,14 @@ fn resolve_bound_path(
                         resolved.push((first.to_owned(), TargetScope::ExternalCrate));
                     }
                 }
-                return resolved;
+                return resolved.into();
             }
         }
     };
     let mut candidate = base;
     if resolver.index.contains_module(&candidate) {
         // Targets of the cfg branches that bind a module's name by `extern crate` instead.
-        let mut resolved = Vec::new();
+        let mut resolved = Resolution::default();
         for (index, segment) in remainder.iter().enumerate() {
             let next = format!("{candidate}::{segment}");
             let extern_crate_targets = resolve_extern_crate_item(
@@ -399,12 +425,16 @@ fn resolve_bound_path(
                         .get(&candidate)
                         .is_some_and(|items| items.contains(segment));
                 if declared_item || alias_depth > 0 {
-                    resolved.push((candidate, TargetScope::InternalModule));
+                    resolved
+                        .targets
+                        .push((candidate, TargetScope::InternalModule));
                 }
                 return resolved;
             }
         }
-        resolved.push((candidate, TargetScope::InternalModule));
+        resolved
+            .targets
+            .push((candidate, TargetScope::InternalModule));
         return resolved;
     }
     let external = candidate
@@ -412,7 +442,7 @@ fn resolve_bound_path(
         .next()
         .unwrap_or(&candidate)
         .to_owned();
-    vec![(external, TargetScope::ExternalCrate)]
+    Resolution::external(&external)
 }
 
 /// Resolves a path that continues from `module` through a name bound there by `extern crate`.
@@ -422,7 +452,7 @@ fn resolve_extern_crate_item(
     module: &str,
     path: &[String],
     alias_depth: usize,
-) -> Option<Vec<(String, TargetScope)>> {
+) -> Option<Resolution> {
     let (name, rest) = path.split_first()?;
     let variants = &resolver.index.records.get(module)?.variants;
     // A path that ends here may name a value declared under the same name instead.
@@ -434,7 +464,7 @@ fn resolve_extern_crate_item(
     {
         return None;
     }
-    let mut resolved = Vec::new();
+    let mut resolved = Resolution::default();
     let mut names_crate = false;
     if variants
         .iter()
@@ -455,7 +485,9 @@ fn resolve_extern_crate_item(
         .iter()
         .any(|variant| variant.external_crate_aliases.contains(name))
     {
-        resolved.push((name.clone(), TargetScope::ExternalCrate));
+        resolved
+            .targets
+            .push((name.clone(), TargetScope::ExternalCrate));
         names_crate = true;
     }
     if !names_crate {
@@ -472,7 +504,9 @@ fn resolve_extern_crate_item(
     });
     // The crate root adds the name to the extern prelude, so only another module is depended on.
     if module != "crate" || may_name_internal_item {
-        resolved.push((module.to_owned(), TargetScope::InternalModule));
+        resolved
+            .targets
+            .push((module.to_owned(), TargetScope::InternalModule));
     }
     Some(resolved)
 }
@@ -702,7 +736,7 @@ fn alias_namespace(
     };
     let parents = resolve_path_inner(resolver, context, parent, false, alias_depth + 1);
     let mut namespace = AliasNamespace::Unknown;
-    for (module, scope) in parents {
+    for (module, scope) in parents.targets {
         if scope != TargetScope::InternalModule {
             return AliasNamespace::Unknown;
         }
@@ -730,13 +764,13 @@ fn alias_namespace(
         // A glob import there may add a type of the same name beside the declared value: another
         // module exposes only its public globs, and this module's globs are those in scope here.
         let glob_may_add_type = if module == context.source_module {
-            resolve_glob_path(
+            !resolve_glob_path(
                 resolver,
                 context,
                 &[name.clone(), String::new()],
                 alias_depth + 1,
             )
-            .is_some()
+            .is_empty()
         } else {
             record
                 .variants
@@ -781,14 +815,16 @@ fn alias_namespace(
     namespace
 }
 
+/// The targets the globs in scope give `path`. None is ambiguous, because a glob's own path is resolved
+/// without the globs that could make its root so.
 fn resolve_glob_path(
     resolver: &PathResolver<'_>,
     context: &PathResolutionContext<'_>,
     path: &[String],
     alias_depth: usize,
-) -> Option<Vec<(String, TargetScope)>> {
+) -> Vec<(String, TargetScope)> {
     if alias_depth >= resolver.index.records.len() {
-        return None;
+        return Vec::new();
     }
     let mut resolved = Vec::new();
     let direct_context = PathResolutionContext {
@@ -801,13 +837,16 @@ fn resolve_glob_path(
     for glob in context.glob_imports {
         let mut expanded = glob.path.clone();
         expanded.extend_from_slice(path);
-        resolved.extend(resolve_path_inner(
-            resolver,
-            &direct_context,
-            &expanded,
-            glob.absolute_external,
-            0,
-        ));
+        resolved.extend(
+            resolve_path_inner(
+                resolver,
+                &direct_context,
+                &expanded,
+                glob.absolute_external,
+                0,
+            )
+            .targets,
+        );
     }
     resolved.sort_by(|left, right| {
         left.0.cmp(&right.0).then_with(|| {
@@ -819,7 +858,7 @@ fn resolve_glob_path(
         })
     });
     resolved.dedup();
-    (!resolved.is_empty()).then_some(resolved)
+    resolved
 }
 
 pub(super) fn build_export_index(index: &CrateIndex<'_>) -> BTreeMap<String, BTreeSet<String>> {
@@ -869,12 +908,12 @@ fn collect_exported_items(
                     glob_imports: &variant.glob_imports,
                     exported_items,
                 };
-                let targets = resolver.resolve_path_with_exports(
+                let resolution = resolver.resolve_path_with_exports(
                     &context,
                     &glob.path,
                     glob.absolute_external,
                 );
-                for (target, scope) in targets {
+                for (target, scope) in resolution.targets {
                     if scope == TargetScope::InternalModule && target != module_id {
                         items.extend(collect_exported_items(
                             index,
@@ -916,9 +955,9 @@ fn public_use_binding_is_visible(
         exported_items,
     };
     let parent_path = &binding.path[..binding.path.len() - 1];
-    let targets =
+    let resolution =
         resolver.resolve_path_with_exports(&context, parent_path, binding.absolute_external);
-    targets.into_iter().any(|(target, scope)| {
+    resolution.targets.into_iter().any(|(target, scope)| {
         if scope != TargetScope::InternalModule {
             return true;
         }
