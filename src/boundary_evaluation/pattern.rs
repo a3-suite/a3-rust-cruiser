@@ -14,6 +14,12 @@ pub fn matches_pattern(pattern: &str, value: &str) -> bool {
     match_segments(&pattern_segments, &value_segments)
 }
 
+pub fn matches_any(patterns: &[impl AsRef<str>], value: &str) -> bool {
+    patterns
+        .iter()
+        .any(|pattern| matches_pattern(pattern.as_ref(), value))
+}
+
 pub fn matches_pattern_or_descendant(pattern: &str, value: &str) -> bool {
     let pattern_segments: Vec<&str> = pattern.split("::").collect();
     let value_segments: Vec<&str> = value.split("::").collect();

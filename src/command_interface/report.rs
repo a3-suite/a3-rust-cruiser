@@ -58,24 +58,7 @@ pub fn build(result: ValidationResult, serialization: &str) -> ValidationReport 
                 right.evidence.column,
             ))
     });
-    graph.dependencies.sort_by(|left, right| {
-        (
-            left.source.as_str(),
-            left.target.as_str(),
-            left.kind,
-            left.evidence.path.as_str(),
-            left.evidence.line,
-            left.evidence.column,
-        )
-            .cmp(&(
-                right.source.as_str(),
-                right.target.as_str(),
-                right.kind,
-                right.evidence.path.as_str(),
-                right.evidence.line,
-                right.evidence.column,
-            ))
-    });
+    graph.dependencies.sort_by(Dependency::canonical_cmp);
     graph.excluded_scopes.sort();
     violations.sort_by(BoundaryViolation::canonical_cmp);
     for issue in &mut analysis_issues {

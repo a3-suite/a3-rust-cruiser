@@ -3,44 +3,50 @@ use std::collections::{BTreeMap, BTreeSet};
 use proc_macro2::{TokenStream, TokenTree};
 use syn::{File, Item};
 
-use super::super::cfg_context::CfgContext;
+use super::super::cfg_context::{CfgContext, has_cfg_attribute};
 use super::macro_syntax::{
     is_dependency_neutral_expression_macro, is_dependency_neutral_token_macro,
     is_dependency_observing_macro, is_punct, macro_path_is, metavariable_names,
     normalize_metavariables, split_single_macro_rule,
 };
-use super::module_index::declared_macro_bindings;
+use super::module_index::{active_items, declared_macro_bindings};
 
-pub(crate) fn local_macro_safety_bindings(
+/// What an invocation of a crate-local `macro_rules!` macro may depend on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LocalMacro {
+    Unsupported,
+    ObservesArguments,
+    Neutral,
+}
+
+/// The macros that a module defines, for the invocations before their definitions.
+pub(crate) fn local_macros(
     file: &File,
     cfg_context: &CfgContext,
     declared_items: &BTreeSet<String>,
     no_implicit_prelude: bool,
-) -> (BTreeSet<String>, BTreeSet<String>) {
+) -> BTreeMap<String, LocalMacro> {
     let macro_bindings = declared_macro_bindings(file, cfg_context);
     let scope = MacroDefinitionScope {
         declared_items,
         macro_bindings: &macro_bindings,
         no_implicit_prelude,
     };
-    let mut safe = BTreeSet::new();
-    let mut observing = BTreeSet::new();
-    for item in &file.items {
-        let Item::Macro(item_macro) = item else {
-            continue;
-        };
-        let Some(name) = item_macro.ident.as_ref().map(ToString::to_string) else {
-            continue;
-        };
-        let Some(observes_arguments) = local_macro_safety(item_macro, &scope) else {
-            continue;
-        };
-        safe.insert(name.clone());
-        if observes_arguments {
-            observing.insert(name);
+    let mut macros = BTreeMap::new();
+    for item in active_items(file, cfg_context) {
+        if let Item::Macro(item) = item
+            && let Some(name) = &item.ident
+            && !is_optional_definition(item, cfg_context)
+        {
+            macros.insert(name.to_string(), classify_local_macro(item, &scope));
         }
     }
-    (safe, observing)
+    macros
+}
+
+/// Whether other builds, which are observed too, lack this definition and see what it would hide.
+pub(super) fn is_optional_definition(item: &syn::ItemMacro, cfg_context: &CfgContext) -> bool {
+    cfg_context.observes_all_branches() && has_cfg_attribute(&item.attrs)
 }
 
 pub(crate) struct MacroDefinitionScope<'a> {
@@ -49,10 +55,18 @@ pub(crate) struct MacroDefinitionScope<'a> {
     pub(crate) no_implicit_prelude: bool,
 }
 
-pub(super) fn local_macro_safety(
+pub(super) fn classify_local_macro(
     item: &syn::ItemMacro,
     scope: &MacroDefinitionScope<'_>,
-) -> Option<bool> {
+) -> LocalMacro {
+    match local_macro_safety(item, scope) {
+        None => LocalMacro::Unsupported,
+        Some(false) => LocalMacro::Neutral,
+        Some(true) => LocalMacro::ObservesArguments,
+    }
+}
+
+fn local_macro_safety(item: &syn::ItemMacro, scope: &MacroDefinitionScope<'_>) -> Option<bool> {
     if !item.mac.path.is_ident("macro_rules") || !item.attrs.is_empty() {
         return None;
     }
@@ -177,7 +191,6 @@ fn scope_allows_validation_symbols(scope: &MacroDefinitionScope<'_>) -> bool {
     !scope.no_implicit_prelude
         && !scope.declared_items.contains("Err")
         && !scope.macro_bindings.contains("Err")
-        && !scope.declared_items.contains("format")
         && !scope.macro_bindings.contains("format")
 }
 

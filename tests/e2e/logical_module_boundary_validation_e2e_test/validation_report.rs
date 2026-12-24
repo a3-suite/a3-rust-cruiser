@@ -300,16 +300,35 @@ fn should_unresolved_reference_is_indeterminate() {
 }
 
 #[test]
-fn should_unresolved_single_segment_type_is_indeterminate() {
+fn should_path_above_the_crate_root_is_indeterminate() {
     // Arrange
-    let fixture = policy_sensitive_fixture("unresolved-single-segment");
-    fixture.write("src/main.rs", "fn consume(_: Missing) {}\nfn main() {}\n");
+    let fixture = policy_sensitive_fixture("path-above-crate-root");
+    fixture.write("src/main.rs", "use super::forbidden;\nfn main() {}\n");
 
     // Act
     let report = completed_json(&run_check(&fixture, "json"), 2);
 
     // Assert
-    assert_issue(&report, "analysis.unsupported-name-resolution");
+    assert_issue(&report, "analysis.unresolved-reference");
+}
+
+#[test]
+fn should_unresolved_single_segment_type_is_indeterminate() {
+    for item in [
+        "fn consume(_: Missing) {}",
+        "fn consume<T: Missing>(_: T) {}",
+        "struct Item;\nimpl Missing for Item {}",
+    ] {
+        // Arrange
+        let fixture = policy_sensitive_fixture("unresolved-single-segment");
+        fixture.write("src/main.rs", &format!("{item}\nfn main() {{}}\n"));
+
+        // Act
+        let report = completed_json(&run_check(&fixture, "json"), 2);
+
+        // Assert
+        assert_issue(&report, "analysis.unsupported-name-resolution");
+    }
 }
 
 #[test]
@@ -1121,6 +1140,33 @@ fn should_local_macro_with_internal_path_is_indeterminate() {
 
     // Assert
     assert_issue(&report, "analysis.unsupported-macro-expansion");
+}
+
+#[test]
+fn should_redefined_local_macro_with_an_unsupported_definition_is_indeterminate() {
+    let neutral = "macro_rules! value { ($x:expr) => { $x }; }";
+    let unsupported = "macro_rules! value { ($x:expr) => { crate::forbidden::run() }; }";
+    for source in [
+        format!("{neutral}\n{unsupported}\nfn main() {{ value!(1); }}"),
+        format!("fn main() {{ {unsupported} value!(1); {neutral} }}"),
+        "fn main() { macro_rules! matches { ($x:expr, $p:pat) => { crate::forbidden::run() }; }\nmacro_rules! value { ($x:expr) => { matches!($x, 1) }; }\nvalue!(1); }".to_owned(),
+        format!(
+            "{unsupported}\nfn main() {{ #[cfg(any())] {neutral} value!(1); {neutral} {unsupported} }}"
+        ),
+    ] {
+        // Arrange
+        let fixture = policy_sensitive_fixture("redefined-local-macro");
+        fixture.write(
+            "src/main.rs",
+            &format!("mod forbidden {{ pub fn run() {{}} }}\n{source}\n"),
+        );
+
+        // Act
+        let report = completed_json(&run_check(&fixture, "json"), 2);
+
+        // Assert
+        assert_issue(&report, "analysis.unsupported-macro-expansion");
+    }
 }
 
 #[test]
@@ -1979,6 +2025,24 @@ fn should_unknown_external_derive_macro_is_indeterminate() {
     fixture.write(
         "src/main.rs",
         "#[derive(evil::Serialize)]\nstruct Value;\nfn main() {}\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 2);
+
+    // Assert
+    assert_issue(&report, "analysis.unsupported-macro-expansion");
+}
+
+#[test]
+fn should_derive_alias_with_a_raw_identifier_is_indeterminate() {
+    // Arrange
+    let fixture = policy_sensitive_fixture("raw-identifier-derive-alias");
+    fixture
+        .write_manifest("[dependencies]\nserde = { version = \"1\", features = [\"derive\"] }\n");
+    fixture.write(
+        "src/main.rs",
+        "use serde::r#Serialize as Renamed;\n#[derive(Renamed)]\nstruct Value;\nfn main() {}\n",
     );
 
     // Act

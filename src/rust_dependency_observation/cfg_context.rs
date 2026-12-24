@@ -224,6 +224,12 @@ impl CfgContext {
     }
 }
 
+pub(super) fn has_cfg_attribute(attributes: &[Attribute]) -> bool {
+    attributes
+        .iter()
+        .any(|attribute| attribute.path().is_ident("cfg") || attribute.path().is_ident("cfg_attr"))
+}
+
 fn normalize_cfg(value: &str) -> String {
     value
         .chars()

@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{ModuleVariant, UseAlias, UseBinding, crate_index::CrateIndex};
+use super::{Imports, ModuleVariant, UseAlias, UseBinding, crate_index::CrateIndex};
 use crate::boundary_validation::TargetScope;
 
 pub(super) struct PathResolver<'a> {
@@ -49,12 +49,20 @@ pub(super) struct ResolutionScope<'a> {
     pub(super) glob_imports: &'a [UseAlias],
 }
 
+impl<'a> From<&'a Imports> for ResolutionScope<'a> {
+    fn from(imports: &'a Imports) -> Self {
+        Self {
+            aliases: &imports.aliases,
+            glob_imports: &imports.globs,
+        }
+    }
+}
+
 struct PathResolutionContext<'a> {
     source_module: &'a str,
     source_variant: &'a ModuleVariant,
     aliases: &'a BTreeMap<String, Vec<UseAlias>>,
     glob_imports: &'a [UseAlias],
-    exported_items: &'a BTreeMap<String, BTreeSet<String>>,
 }
 
 impl<'a> PathResolver<'a> {
@@ -93,7 +101,7 @@ impl<'a> PathResolver<'a> {
         let Some(first) = path.first() else {
             return false;
         };
-        if matches!(first.as_str(), "crate" | "self" | "super") {
+        if starts_relative_path(first) {
             return true;
         }
         if alias_depth <= self.index.records.len()
@@ -190,18 +198,8 @@ impl<'a> PathResolver<'a> {
             source_variant,
             aliases: scope.aliases,
             glob_imports: scope.glob_imports,
-            exported_items: self.exported_items,
         };
-        self.resolve_path_with_exports(&context, path, absolute_external)
-    }
-
-    fn resolve_path_with_exports(
-        &self,
-        context: &PathResolutionContext<'_>,
-        path: &[String],
-        absolute_external: bool,
-    ) -> Resolution {
-        resolve_path_inner(self, context, path, absolute_external, 0)
+        resolve_path_inner(self, &context, path, absolute_external, 0)
     }
 }
 
@@ -218,7 +216,7 @@ fn resolve_path_inner(
     if let Some(first) = path.first()
         && !absolute_external
         && context.source_variant.conditional_names.contains(first)
-        && context.aliases.get(first) == context.source_variant.use_aliases.get(first)
+        && context.aliases.get(first) == context.source_variant.imports.aliases.get(first)
         && resolver.may_name_external_crate(path)
     {
         let external = (first.clone(), TargetScope::ExternalCrate);
@@ -283,7 +281,7 @@ fn resolve_bound_path(
                 .source_variant
                 .external_crate_aliases
                 .contains(&path[0])
-            && context.source_variant.use_aliases.get(&path[0]) == Some(candidates)
+            && context.source_variant.imports.aliases.get(&path[0]) == Some(candidates)
         {
             resolved
                 .targets
@@ -326,19 +324,11 @@ fn resolve_bound_path(
         }
     }
     let (base, remainder) = match path[0].as_str() {
-        "crate" => ("crate".to_owned(), &path[1..]),
-        "self" => (context.source_module.to_owned(), &path[1..]),
-        "super" => {
-            let mut current = context.source_module.split("::").collect::<Vec<_>>();
-            let super_count = path
-                .iter()
-                .take_while(|segment| segment.as_str() == "super")
-                .count();
-            if current.len() <= super_count {
+        first if starts_relative_path(first) => {
+            let Some(root) = relative_root(context.source_module, path) else {
                 return Resolution::default();
-            }
-            current.truncate(current.len() - super_count);
-            (current.join("::"), &path[super_count..])
+            };
+            root
         }
         first => {
             let is_external_crate = resolver.may_name_external_crate(path);
@@ -414,13 +404,13 @@ fn resolve_bound_path(
                             if roots_more_segments {
                                 // A use binding's namespace is unknown, so it may still root the path.
                                 variant.declared_type_items.contains(segment)
-                                    || variant.use_aliases.contains_key(segment)
+                                    || variant.imports.aliases.contains_key(segment)
                             } else {
                                 variant.declared_items.contains(segment)
                             }
                         })
                     })
-                    || context
+                    || resolver
                         .exported_items
                         .get(&candidate)
                         .is_some_and(|items| items.contains(segment));
@@ -498,7 +488,7 @@ fn resolve_extern_crate_item(
     // as itself.
     let names_child_module = resolver.index.contains_module(&format!("{module}::{name}"));
     let may_name_internal_item = variants.iter().any(|variant| {
-        variant.use_aliases.contains_key(name)
+        variant.imports.aliases.contains_key(name)
             || !names_child_module && variant.declared_type_items.contains(name)
             || rest.is_empty() && variant.declared_value_items.contains(name)
     });
@@ -518,34 +508,43 @@ enum AliasNamespace {
     Unknown,
 }
 
-/// Rewrites a `crate`, `self` or `super` rooted path of `module` so that it reads the same from
-/// any module.
-fn crate_rooted(module: &str, alias: &UseAlias) -> Option<UseAlias> {
-    let mut base = module.split("::").map(str::to_owned).collect::<Vec<_>>();
-    let skipped = match alias.path.first()?.as_str() {
-        _ if alias.absolute_external => return None,
-        "crate" => {
-            base.clear();
-            0
-        }
-        "self" => 1,
+pub(super) fn starts_relative_path(first: &str) -> bool {
+    matches!(first, "crate" | "self" | "super")
+}
+
+/// The module that the leading `crate`, `self` or `super` of a path in `module` names, with the
+/// segments after it. None if the path has no such root or leaves the crate.
+pub(super) fn relative_root<'a>(
+    module: &str,
+    path: &'a [String],
+) -> Option<(String, &'a [String])> {
+    match path.first()?.as_str() {
+        "crate" => Some(("crate".to_owned(), &path[1..])),
+        "self" => Some((module.to_owned(), &path[1..])),
         "super" => {
-            let supers = alias
-                .path
-                .iter()
-                .take_while(|part| *part == "super")
-                .count();
+            let mut base = module.split("::").collect::<Vec<_>>();
+            let supers = path.iter().take_while(|part| *part == "super").count();
             if base.len() <= supers {
                 return None;
             }
             base.truncate(base.len() - supers);
-            supers
+            Some((base.join("::"), &path[supers..]))
         }
-        _ => return None,
-    };
-    base.extend_from_slice(&alias.path[skipped..]);
+        _ => None,
+    }
+}
+
+/// Rewrites a `crate`, `self` or `super` rooted path of `module` so that it reads the same from
+/// any module.
+fn crate_rooted(module: &str, alias: &UseAlias) -> Option<UseAlias> {
+    if alias.absolute_external {
+        return None;
+    }
+    let (base, remainder) = relative_root(module, &alias.path)?;
+    let mut path = base.split("::").map(str::to_owned).collect::<Vec<_>>();
+    path.extend_from_slice(remainder);
     Some(UseAlias {
-        path: base,
+        path,
         absolute_external: false,
     })
 }
@@ -638,7 +637,7 @@ fn canonical_module_path(
         let variants = &resolver.index.records.get(&module)?.variants;
         let reexports = variants
             .iter()
-            .filter_map(|variant| variant.use_aliases.get(segment))
+            .filter_map(|variant| variant.imports.aliases.get(segment))
             .flatten()
             .collect::<Vec<_>>();
         if resolver.index.contains_module(&child) {
@@ -783,7 +782,7 @@ fn alias_namespace(
         let reexports = record
             .variants
             .iter()
-            .filter_map(|variant| variant.use_aliases.get(name))
+            .filter_map(|variant| variant.imports.aliases.get(name))
             .flatten()
             .collect::<Vec<_>>();
         // Declared names include `use` bindings, which are judged by their targets below.
@@ -791,7 +790,7 @@ fn alias_namespace(
             .variants
             .iter()
             .any(|variant| {
-                variant.declared_items.contains(name) && !variant.use_aliases.contains_key(name)
+                variant.declared_items.contains(name) && !variant.imports.aliases.contains_key(name)
             })
             .then_some(AliasNamespace::Value);
         for reexport in reexports {
@@ -832,7 +831,6 @@ fn resolve_glob_path(
         source_variant: context.source_variant,
         aliases: context.aliases,
         glob_imports: &[],
-        exported_items: context.exported_items,
     };
     for glob in context.glob_imports {
         let mut expanded = glob.path.clone();
@@ -848,15 +846,7 @@ fn resolve_glob_path(
             .targets,
         );
     }
-    resolved.sort_by(|left, right| {
-        left.0.cmp(&right.0).then_with(|| {
-            let rank = |scope| match scope {
-                TargetScope::InternalModule => 0,
-                TargetScope::ExternalCrate => 1,
-            };
-            rank(left.1).cmp(&rank(right.1))
-        })
-    });
+    resolved.sort();
     resolved.dedup();
     resolved
 }
@@ -898,18 +888,12 @@ fn collect_exported_items(
                     items.insert(binding.name.clone());
                 }
             }
-            let glob_imports = variant.public_glob_imports.clone();
-            for glob in glob_imports {
+            for glob in &variant.public_glob_imports {
                 let resolver = PathResolver::new(index, exported_items);
-                let context = PathResolutionContext {
-                    source_module: module_id,
-                    source_variant: variant,
-                    aliases: &variant.use_aliases,
-                    glob_imports: &variant.glob_imports,
-                    exported_items,
-                };
-                let resolution = resolver.resolve_path_with_exports(
-                    &context,
+                let resolution = resolver.resolve_path(
+                    module_id,
+                    variant,
+                    &ResolutionScope::from(&variant.imports),
                     &glob.path,
                     glob.absolute_external,
                 );
@@ -931,7 +915,6 @@ fn collect_exported_items(
     items
 }
 
-#[allow(clippy::too_many_arguments)]
 fn public_use_binding_is_visible(
     index: &CrateIndex<'_>,
     module_id: &str,
@@ -947,16 +930,14 @@ fn public_use_binding_is_visible(
         return variant.public_items.contains(name);
     }
     let resolver = PathResolver::new(index, exported_items);
-    let context = PathResolutionContext {
-        source_module: module_id,
-        source_variant: variant,
-        aliases: &variant.use_aliases,
-        glob_imports: &variant.glob_imports,
-        exported_items,
-    };
     let parent_path = &binding.path[..binding.path.len() - 1];
-    let resolution =
-        resolver.resolve_path_with_exports(&context, parent_path, binding.absolute_external);
+    let resolution = resolver.resolve_path(
+        module_id,
+        variant,
+        &ResolutionScope::from(&variant.imports),
+        parent_path,
+        binding.absolute_external,
+    );
     resolution.targets.into_iter().any(|(target, scope)| {
         if scope != TargetScope::InternalModule {
             return true;

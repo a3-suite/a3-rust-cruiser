@@ -8,8 +8,8 @@ use super::{
     Observer, RustDependencyObserver, crate_index::CrateIndex, macro_expansion, path_resolution,
 };
 use crate::boundary_validation::{
-    AnalysisContext, AnalysisIssue, AnalysisProfile, CruiserError, DependencyObserver,
-    LogicalModule, ObservedDependencyGraph, Result, matches_pattern,
+    AnalysisContext, AnalysisIssue, AnalysisProfile, CruiserError, Dependency, DependencyObserver,
+    LogicalModule, ObservedDependencyGraph, Result,
 };
 
 impl DependencyObserver for RustDependencyObserver {
@@ -84,24 +84,12 @@ fn observe(
     observer.exported_items = path_resolution::build_export_index(&index);
     let excluded_scopes: Vec<String> = all_module_ids
         .iter()
-        .filter(|id| {
-            context
-                .exclude
-                .iter()
-                .any(|pattern| matches_pattern(pattern, id))
-        })
+        .filter(|id| context.excludes(id))
         .cloned()
         .collect();
     let selected: BTreeSet<String> = all_module_ids
         .iter()
-        .filter(|id| {
-            let included = context.include.is_empty()
-                || context
-                    .include
-                    .iter()
-                    .any(|pattern| matches_pattern(pattern, id));
-            included && !excluded_scopes.contains(id)
-        })
+        .filter(|id| context.selects(id))
         .cloned()
         .collect();
 
@@ -116,30 +104,8 @@ fn observe(
         dependencies.extend(record_dependencies);
         observer.issues.extend(record_issues);
     }
-    dependencies.sort_by(|left, right| {
-        (
-            left.source.as_str(),
-            left.target.as_str(),
-            left.kind,
-            left.evidence.path.as_str(),
-            left.evidence.line,
-            left.evidence.column,
-        )
-            .cmp(&(
-                right.source.as_str(),
-                right.target.as_str(),
-                right.kind,
-                right.evidence.path.as_str(),
-                right.evidence.line,
-                right.evidence.column,
-            ))
-    });
-    dependencies.dedup_by(|left, right| {
-        left.source == right.source
-            && left.target == right.target
-            && left.kind == right.kind
-            && left.evidence == right.evidence
-    });
+    dependencies.sort_by(Dependency::canonical_cmp);
+    dependencies.dedup_by(|left, right| left.canonical_cmp(right).is_eq());
 
     let modules = selected
         .iter()

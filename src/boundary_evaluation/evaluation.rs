@@ -5,14 +5,13 @@ use super::model::{
     BoundaryViolation, Dependency, DependencyKind, ObservedDependencyGraph, PolicyEvaluation,
     PolicyImpact, RuleKind, UnmatchedPattern, ValidationDecision, ViolationKind,
 };
-use super::pattern::{matches_pattern, matches_pattern_or_descendant};
+use super::pattern::{matches_any, matches_pattern, matches_pattern_or_descendant};
 
 pub fn evaluate(
     graph: &ObservedDependencyGraph,
     policy: &BoundaryPolicy,
-) -> (Vec<BoundaryViolation>, PolicyEvaluation) {
+) -> Vec<BoundaryViolation> {
     let mut violations = Vec::new();
-    let mut dependency_outcomes = BTreeSet::new();
 
     for dependency in &graph.dependencies {
         let forbidden: Vec<&BoundaryRule> = policy
@@ -30,39 +29,22 @@ pub fn evaluate(
             .collect();
 
         if !forbidden.is_empty() {
-            dependency_outcomes.insert("forbidden".to_owned());
             for rule in forbidden {
                 violations.push(violation(rule, dependency, ViolationKind::Forbidden, None));
             }
-        } else if !allowed.is_empty() {
-            let allowed_targets: BTreeSet<&str> = allowed
-                .iter()
-                .flat_map(|rule| rule.to.iter().map(String::as_str))
-                .collect();
-            if !allowed_targets
-                .iter()
-                .any(|pattern| matches_pattern(pattern, dependency.target.as_str()))
-            {
-                dependency_outcomes.insert("not-allowed".to_owned());
-                if let Some(rule) = allowed.first() {
-                    violations.push(violation(rule, dependency, ViolationKind::NotAllowed, None));
-                }
-            } else {
-                dependency_outcomes.insert("allowed".to_owned());
-            }
-        } else {
-            dependency_outcomes.insert("allowed".to_owned());
+        } else if let Some(rule) = allowed.first()
+            && !any_allows(&allowed, &dependency.target)
+        {
+            violations.push(violation(rule, dependency, ViolationKind::NotAllowed, None));
         }
     }
 
-    let mut cycle_outcome = "acyclic";
     for rule in policy
         .rules
         .iter()
         .filter(|rule| rule.kind == RuleKind::Circular)
     {
         for cycle in find_cycles(graph, rule) {
-            cycle_outcome = "circular";
             if let Some(edge) = graph.dependencies.iter().find(|dependency| {
                 dependency.source == cycle[0]
                     && dependency.target == cycle[1]
@@ -74,25 +56,35 @@ pub fn evaluate(
     }
 
     violations.sort_by(BoundaryViolation::canonical_cmp);
+    violations
+}
 
-    let dependency_outcome = if dependency_outcomes.contains("forbidden") {
+pub fn summarize(violations: &[BoundaryViolation]) -> PolicyEvaluation {
+    let has = |kind| violations.iter().any(|violation| violation.kind == kind);
+    let dependency_outcome = if has(ViolationKind::Forbidden) {
         "forbidden"
-    } else if dependency_outcomes.contains("not-allowed") {
+    } else if has(ViolationKind::NotAllowed) {
         "not-allowed"
     } else {
         "allowed"
     };
+    let cycle_outcome = if has(ViolationKind::Circular) {
+        "circular"
+    } else {
+        "acyclic"
+    };
+    PolicyEvaluation {
+        dependency_outcome: dependency_outcome.to_owned(),
+        cycle_outcome: cycle_outcome.to_owned(),
+        forbidden_match_handling: "all-matches".to_owned(),
+        allowed_match_handling: "union".to_owned(),
+        cycle_handling: "independent".to_owned(),
+    }
+}
 
-    (
-        violations,
-        PolicyEvaluation {
-            dependency_outcome: dependency_outcome.to_owned(),
-            cycle_outcome: cycle_outcome.to_owned(),
-            forbidden_match_handling: "all-matches".to_owned(),
-            allowed_match_handling: "union".to_owned(),
-            cycle_handling: "independent".to_owned(),
-        },
-    )
+/// Whether the union of the `allowed` rules that apply to a dependency permits `target`.
+fn any_allows(allowed: &[&BoundaryRule], target: &str) -> bool {
+    allowed.iter().any(|rule| matches_any(&rule.to, target))
 }
 
 /// Lists the patterns that match no observed module. A mismatch is not necessarily a mistake:
@@ -153,23 +145,15 @@ pub fn assess_policy_impact(issues: &mut [AnalysisIssue], policy: &BoundaryPolic
             }
             AnalysisObservationOutcome::UnresolvedDependencyCandidate
             | AnalysisObservationOutcome::AnalysisContextUnresolved => {
-                let Some(source) = issue.observation.source_module.as_deref() else {
-                    let mut rule_ids = policy
+                let mut rule_ids = match issue.observation.source_module.as_deref() {
+                    Some(source) => policy_impact_rule_ids(issue, source, policy),
+                    None => policy
                         .rules
                         .iter()
                         .filter(|rule| issue_kind_can_match(issue, rule))
                         .map(|rule| rule.id.clone())
-                        .collect::<Vec<_>>();
-                    rule_ids.sort();
-                    rule_ids.dedup();
-                    issue.policy_impact = if rule_ids.is_empty() {
-                        PolicyImpact::none()
-                    } else {
-                        PolicyImpact::possible(rule_ids)
-                    };
-                    continue;
+                        .collect(),
                 };
-                let mut rule_ids = policy_impact_rule_ids(issue, source, policy);
                 rule_ids.sort();
                 rule_ids.dedup();
                 if rule_ids.is_empty() {
@@ -198,11 +182,11 @@ fn policy_impact_rule_ids(
     };
     let target_can_match = |patterns: &[String]| {
         issue.observation.candidate_targets.is_empty()
-            || issue.observation.candidate_targets.iter().any(|target| {
-                patterns
-                    .iter()
-                    .any(|pattern| matches_pattern(pattern, target))
-            })
+            || issue
+                .observation
+                .candidate_targets
+                .iter()
+                .any(|target| matches_any(patterns, target))
     };
     let mut ids = policy
         .rules
@@ -220,16 +204,12 @@ fn policy_impact_rule_ids(
         .filter(|rule| source_can_match(&rule.from) && issue_kind_can_match(issue, rule))
         .collect::<Vec<_>>();
     if !allowed.is_empty() {
-        let allowed_targets = allowed
-            .iter()
-            .flat_map(|rule| rule.to.iter())
-            .collect::<Vec<_>>();
         let may_be_rejected = issue.observation.candidate_targets.is_empty()
-            || issue.observation.candidate_targets.iter().any(|target| {
-                !allowed_targets
-                    .iter()
-                    .any(|pattern| matches_pattern(pattern, target))
-            });
+            || issue
+                .observation
+                .candidate_targets
+                .iter()
+                .any(|target| !any_allows(&allowed, target));
         if may_be_rejected {
             ids.extend(allowed.into_iter().map(|rule| rule.id.clone()));
         }
@@ -277,17 +257,12 @@ fn violation(
 
 fn matches_dependency(rule: &BoundaryRule, dependency: &Dependency) -> bool {
     matches_source(rule, dependency.source.as_str())
-        && rule
-            .to
-            .iter()
-            .any(|pattern| matches_pattern(pattern, dependency.target.as_str()))
+        && matches_any(&rule.to, dependency.target.as_str())
         && matches_kind(rule, dependency.kind)
 }
 
 fn matches_source(rule: &BoundaryRule, source: &str) -> bool {
-    rule.from
-        .iter()
-        .any(|pattern| matches_pattern(pattern, source))
+    matches_any(&rule.from, source)
 }
 
 fn matches_kind(rule: &BoundaryRule, kind: DependencyKind) -> bool {
@@ -298,11 +273,7 @@ fn find_cycles(graph: &ObservedDependencyGraph, rule: &BoundaryRule) -> Vec<Vec<
     let nodes: BTreeSet<String> = graph
         .modules
         .iter()
-        .filter(|module| {
-            rule.modules
-                .iter()
-                .any(|pattern| matches_pattern(pattern, &module.id))
-        })
+        .filter(|module| matches_any(&rule.modules, &module.id))
         .map(|module| module.id.clone())
         .collect();
     let mut edges: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -340,9 +311,7 @@ fn collect_cycles(
 ) {
     for target in edges.get(current).into_iter().flatten() {
         if target == start && path.len() > 1 {
-            let mut cycle = path.clone();
-            cycle.push(start.to_owned());
-            cycles.push(canonical_cycle(&cycle));
+            cycles.push(canonical_cycle(path.clone()));
         } else if !path.contains(target) && path.len() < edges.len() + 1 {
             path.push(target.clone());
             collect_cycles(start, target, edges, path, cycles);
@@ -351,21 +320,15 @@ fn collect_cycles(
     }
 }
 
-fn canonical_cycle(cycle: &[String]) -> Vec<String> {
-    let body = &cycle[..cycle.len() - 1];
-    let mut best: Option<Vec<String>> = None;
-    for offset in 0..body.len() {
-        let mut rotated = body[offset..].to_vec();
-        rotated.extend_from_slice(&body[..offset]);
-        rotated.push(rotated[0].clone());
-        if best
-            .as_ref()
-            .is_none_or(|candidate| rotated.as_slice() < candidate.as_slice())
-        {
-            best = Some(rotated);
-        }
-    }
-    best.unwrap_or_default()
+/// Closes a path of distinct modules into a cycle that starts at the smallest one, so that every
+/// rotation of the cycle reads the same.
+pub(super) fn canonical_cycle(mut path: Vec<String>) -> Vec<String> {
+    let smallest = (0..path.len())
+        .min_by_key(|&index| &path[index])
+        .unwrap_or(0);
+    path.rotate_left(smallest);
+    path.extend(path.first().cloned());
+    path
 }
 
 #[cfg(test)]
@@ -377,7 +340,7 @@ mod tests {
         DependencyKind, LogicalModule, ObservedDependencyGraph, PolicyImpactOutcome, RuleKind,
         Severity, SourceEvidence, TargetScope, ValidationDecision, ViolationKind,
     };
-    use super::{assess_policy_impact, decide, evaluate};
+    use super::{assess_policy_impact, decide, evaluate, summarize};
 
     #[test]
     fn should_keep_dependency_neutral_issues_conformant() {
@@ -434,7 +397,8 @@ mod tests {
         };
 
         // Act
-        let (violations, evaluation) = evaluate(&graph, &policy);
+        let violations = evaluate(&graph, &policy);
+        let evaluation = summarize(&violations);
 
         // Assert
         assert_eq!(evaluation.cycle_outcome, "circular");
@@ -482,7 +446,7 @@ mod tests {
         };
 
         // Act
-        let (_, evaluation) = evaluate(&graph, &policy);
+        let evaluation = summarize(&evaluate(&graph, &policy));
 
         // Assert
         assert_eq!(evaluation.dependency_outcome, "not-allowed");
@@ -517,7 +481,8 @@ mod tests {
         };
 
         // Act
-        let (violations, evaluation) = evaluate(&graph, &policy);
+        let violations = evaluate(&graph, &policy);
+        let evaluation = summarize(&violations);
 
         // Assert
         assert_eq!(evaluation.cycle_outcome, "acyclic");

@@ -3,7 +3,9 @@ mod model;
 mod normalized_sdd;
 mod pattern;
 
-pub(crate) use evaluation::{assess_policy_impact, decide, evaluate, find_unmatched_patterns};
+pub(crate) use evaluation::{
+    assess_policy_impact, decide, evaluate, find_unmatched_patterns, summarize,
+};
 pub(crate) use model::{
     AnalysisContext, AnalysisIssue, AnalysisObservationOutcome, AnalysisProfile, BoundaryPolicy,
     BoundaryPolicyAssessment, BoundaryRule, BoundaryViolation, Dependency, DependencyKind,
@@ -16,4 +18,4 @@ pub(crate) use model::{
 #[cfg(test)]
 pub(crate) use model::{PolicyImpact, UnresolvedModuleAttribution};
 pub(crate) use normalized_sdd::{assess_normalized_sdd, component_cycle_violations};
-pub(crate) use pattern::{is_valid_pattern, matches_pattern};
+pub(crate) use pattern::is_valid_pattern;

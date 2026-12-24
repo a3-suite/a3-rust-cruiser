@@ -18,6 +18,24 @@ pub(crate) struct UseBinding {
     pub(crate) absolute_external: bool,
 }
 
+/// The names and globs that the `use` items of a scope bring in.
+#[derive(Clone, Default)]
+pub(crate) struct Imports {
+    pub(crate) aliases: BTreeMap<String, Vec<UseAlias>>,
+    pub(crate) globs: Vec<UseAlias>,
+}
+
+impl Imports {
+    pub(super) fn add(&mut self, item: &ItemUse) {
+        for leaf in use_leaves(&item.tree) {
+            if let Some(name) = leaf.name {
+                insert_use_alias(self.aliases.entry(name).or_default(), item, leaf.path);
+            }
+        }
+        collect_use_glob_imports(item, &mut self.globs);
+    }
+}
+
 pub(crate) fn item_attributes(item: &Item) -> &[Attribute] {
     match item {
         Item::Const(item) => &item.attrs,
@@ -40,12 +58,19 @@ pub(crate) fn item_attributes(item: &Item) -> &[Attribute] {
     }
 }
 
+/// The items of `file` that some observed cfg branch may compile.
+pub(crate) fn active_items<'a>(
+    file: &'a File,
+    cfg_context: &'a CfgContext,
+) -> impl Iterator<Item = &'a Item> {
+    file.items.iter().filter(|item| {
+        cfg_context.evaluate_attributes(item_attributes(item)) != CfgDecision::Inactive
+    })
+}
+
 pub(crate) fn declared_item_names(file: &File, cfg_context: &CfgContext) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
-    for item in &file.items {
-        if cfg_context.evaluate_attributes(item_attributes(item)) == CfgDecision::Inactive {
-            continue;
-        }
+    for item in active_items(file, cfg_context) {
         let name = match item {
             Item::Use(item) => {
                 collect_use_bindings(&item.tree, &mut names);
@@ -63,12 +88,8 @@ pub(crate) fn declared_item_names(file: &File, cfg_context: &CfgContext) -> BTre
 /// Names declared in the type namespace, the only ones that can root a path of two or more segments.
 /// Names bound by `extern crate` have their own indexes.
 pub(crate) fn declared_type_names(file: &File, cfg_context: &CfgContext) -> BTreeSet<String> {
-    file.items
-        .iter()
-        .filter(|item| {
-            declares_type(item)
-                && cfg_context.evaluate_attributes(item_attributes(item)) != CfgDecision::Inactive
-        })
+    active_items(file, cfg_context)
+        .filter(|item| declares_type(item))
         .filter_map(declared_item_name)
         .collect()
 }
@@ -145,22 +166,14 @@ fn negated_predicate(predicate: &str) -> Option<String> {
 
 /// Names of items declared in the value namespace only.
 pub(crate) fn declared_value_names(file: &File, cfg_context: &CfgContext) -> BTreeSet<String> {
-    file.items
-        .iter()
-        .filter(|item| {
-            matches!(item, Item::Const(_) | Item::Fn(_) | Item::Static(_))
-                && cfg_context.evaluate_attributes(item_attributes(item)) != CfgDecision::Inactive
-        })
+    active_items(file, cfg_context)
+        .filter(|item| matches!(item, Item::Const(_) | Item::Fn(_) | Item::Static(_)))
         .filter_map(declared_item_name)
         .collect()
 }
 
 pub(crate) fn public_item_names(file: &File, cfg_context: &CfgContext) -> BTreeSet<String> {
-    file.items
-        .iter()
-        .filter(|item| {
-            cfg_context.evaluate_attributes(item_attributes(item)) != CfgDecision::Inactive
-        })
+    active_items(file, cfg_context)
         .filter(|item| !matches!(item, Item::Use(_)))
         .filter(|item| item_visibility(item).is_some_and(is_crate_visible))
         .filter_map(declared_item_name)
@@ -169,10 +182,7 @@ pub(crate) fn public_item_names(file: &File, cfg_context: &CfgContext) -> BTreeS
 
 pub(crate) fn public_use_bindings(file: &File, cfg_context: &CfgContext) -> Vec<UseBinding> {
     let mut bindings = Vec::new();
-    for item in &file.items {
-        if cfg_context.evaluate_attributes(item_attributes(item)) == CfgDecision::Inactive {
-            continue;
-        }
+    for item in active_items(file, cfg_context) {
         if let Item::Use(item) = item
             && is_crate_visible(&item.vis)
         {
@@ -188,14 +198,11 @@ pub(crate) fn public_use_bindings(file: &File, cfg_context: &CfgContext) -> Vec<
     bindings
 }
 
-pub(crate) fn glob_imports(file: &File, cfg_context: &CfgContext) -> Vec<UseAlias> {
-    let mut imports = Vec::new();
-    for item in &file.items {
-        if cfg_context.evaluate_attributes(item_attributes(item)) == CfgDecision::Inactive {
-            continue;
-        }
+pub(crate) fn module_imports(file: &File, cfg_context: &CfgContext) -> Imports {
+    let mut imports = Imports::default();
+    for item in active_items(file, cfg_context) {
         if let Item::Use(item) = item {
-            collect_use_glob_imports(item, &mut imports);
+            imports.add(item);
         }
     }
     imports
@@ -203,10 +210,7 @@ pub(crate) fn glob_imports(file: &File, cfg_context: &CfgContext) -> Vec<UseAlia
 
 pub(crate) fn public_glob_imports(file: &File, cfg_context: &CfgContext) -> Vec<UseAlias> {
     let mut imports = Vec::new();
-    for item in &file.items {
-        if cfg_context.evaluate_attributes(item_attributes(item)) == CfgDecision::Inactive {
-            continue;
-        }
+    for item in active_items(file, cfg_context) {
         if let Item::Use(item) = item
             && is_crate_visible(&item.vis)
         {
@@ -270,10 +274,7 @@ pub(super) fn declared_item_name(item: &Item) -> Option<String> {
 
 pub(crate) fn declared_macro_bindings(file: &File, cfg_context: &CfgContext) -> BTreeSet<String> {
     let mut bindings = BTreeSet::new();
-    for item in &file.items {
-        if cfg_context.evaluate_attributes(item_attributes(item)) == CfgDecision::Inactive {
-            continue;
-        }
+    for item in active_items(file, cfg_context) {
         if let Item::Macro(item) = item
             && let Some(ident) = &item.ident
         {
@@ -287,15 +288,9 @@ pub(crate) fn declared_macro_bindings(file: &File, cfg_context: &CfgContext) -> 
 }
 
 pub(crate) fn local_macro_bindings(file: &File, cfg_context: &CfgContext) -> BTreeSet<String> {
-    file.items
-        .iter()
-        .filter(|item| {
-            cfg_context.evaluate_attributes(item_attributes(item)) != CfgDecision::Inactive
-        })
-        .filter_map(|item| match item {
-            Item::Macro(item) => item.ident.as_ref().map(ToString::to_string),
-            _ => None,
-        })
+    active_items(file, cfg_context)
+        .filter(|item| matches!(item, Item::Macro(_)))
+        .filter_map(declared_item_name)
         .collect()
 }
 
@@ -304,22 +299,9 @@ pub(crate) fn declared_external_crate_aliases(
     file: &File,
     cfg_context: &CfgContext,
 ) -> BTreeSet<String> {
-    file.items
-        .iter()
-        .filter_map(|item| {
-            if cfg_context.evaluate_attributes(item_attributes(item)) == CfgDecision::Inactive {
-                return None;
-            }
-            match item {
-                Item::ExternCrate(item) if item.ident != "self" => Some(
-                    item.rename
-                        .as_ref()
-                        .map_or(&item.ident, |(_, rename)| rename)
-                        .to_string(),
-                ),
-                _ => None,
-            }
-        })
+    active_items(file, cfg_context)
+        .filter(|item| matches!(item, Item::ExternCrate(item) if item.ident != "self"))
+        .filter_map(declared_item_name)
         .collect()
 }
 
@@ -327,18 +309,12 @@ pub(crate) fn declared_self_crate_aliases(
     file: &File,
     cfg_context: &CfgContext,
 ) -> BTreeSet<String> {
-    file.items
-        .iter()
-        .filter_map(|item| {
-            if cfg_context.evaluate_attributes(item_attributes(item)) == CfgDecision::Inactive {
-                return None;
+    active_items(file, cfg_context)
+        .filter_map(|item| match item {
+            Item::ExternCrate(item) if item.ident == "self" => {
+                item.rename.as_ref().map(|(_, rename)| rename.to_string())
             }
-            match item {
-                Item::ExternCrate(item) if item.ident == "self" => {
-                    item.rename.as_ref().map(|(_, rename)| rename.to_string())
-                }
-                _ => None,
-            }
+            _ => None,
         })
         .collect()
 }
@@ -354,7 +330,7 @@ pub(super) fn collect_use_bindings(tree: &UseTree, names: &mut BTreeSet<String>)
     names.extend(use_leaves(tree).into_iter().filter_map(|leaf| leaf.name));
 }
 
-pub(super) fn collect_use_glob_imports(item: &ItemUse, imports: &mut Vec<UseAlias>) {
+fn collect_use_glob_imports(item: &ItemUse, imports: &mut Vec<UseAlias>) {
     for leaf in use_leaves(&item.tree) {
         if leaf.name.is_none() {
             insert_use_alias(imports, item, leaf.path);
@@ -389,29 +365,6 @@ pub(super) fn collect_generic_bindings(generics: &syn::Generics, bindings: &mut 
                 bindings.insert(parameter.ident.to_string());
             }
             syn::GenericParam::Lifetime(_) => {}
-        }
-    }
-}
-
-pub(crate) fn use_aliases(
-    file: &File,
-    cfg_context: &CfgContext,
-) -> BTreeMap<String, Vec<UseAlias>> {
-    let mut aliases = BTreeMap::new();
-    for item in &file.items {
-        if let Item::Use(item) = item
-            && cfg_context.evaluate_attributes(&item.attrs) != CfgDecision::Inactive
-        {
-            collect_use_aliases(item, &mut aliases);
-        }
-    }
-    aliases
-}
-
-pub(super) fn collect_use_aliases(item: &ItemUse, aliases: &mut BTreeMap<String, Vec<UseAlias>>) {
-    for leaf in use_leaves(&item.tree) {
-        if let Some(name) = leaf.name {
-            insert_use_alias(aliases.entry(name).or_default(), item, leaf.path);
         }
     }
 }

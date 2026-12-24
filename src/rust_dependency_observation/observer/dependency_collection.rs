@@ -1,22 +1,19 @@
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, rc::Rc};
 
 use proc_macro2::LineColumn;
 use syn::spanned::Spanned;
 use syn::visit::Visit;
 use syn::{Item, ItemUse};
 
-use super::super::{
-    cfg_context::CfgDecision,
-    rust_syntax::{
-        ObservedPath, PathVisitor, declared_macro_bindings, is_crate_visible, known_language_name,
-        known_prelude_name, local_macro_safety_bindings, path_to_string, syn_path_segments,
-        use_leaves,
-    },
+use super::super::rust_syntax::{
+    LexicalScope, ObservedPath, PathContext, PathVisitor, active_items, declared_macro_bindings,
+    is_crate_visible, known_language_name, known_prelude_name, local_macros, path_to_string,
+    syn_path_segments, use_leaves,
 };
 use super::{
     ModuleVariant, Observer,
     crate_index::CrateIndex,
-    path_resolution::{PathResolver, Resolution, ResolutionScope},
+    path_resolution::{PathResolver, Resolution, ResolutionScope, starts_relative_path},
 };
 use crate::boundary_validation::{
     AnalysisIssue, AnalysisProfile, Dependency, DependencyKind, SourceEvidence, TargetScope,
@@ -59,14 +56,6 @@ impl Observer {
         index: &'a CrateIndex<'_>,
         analysis_profile: AnalysisProfile,
     ) -> PathVisitor<'a> {
-        let macro_bindings = declared_macro_bindings(&variant.ast, &self.cfg_context);
-        let (safe_local_macro_bindings, observing_local_macro_bindings) =
-            local_macro_safety_bindings(
-                &variant.ast,
-                &self.cfg_context,
-                &variant.declared_items,
-                variant.no_implicit_prelude,
-            );
         let mut visitor = PathVisitor {
             cfg_context: &self.cfg_context,
             crate_names: &index.crate_names,
@@ -75,15 +64,17 @@ impl Observer {
             observe_attribute_paths: analysis_profile == AnalysisProfile::Compilation,
             paths: Vec::new(),
             scoped_uses: Vec::new(),
-            local_bindings: BTreeSet::new(),
-            local_item_bindings: BTreeSet::new(),
-            local_type_bindings: BTreeSet::new(),
-            aliases: variant.use_aliases.clone(),
-            glob_imports: variant.glob_imports.clone(),
-            macro_bindings,
-            local_macro_bindings: variant.local_macro_bindings.clone(),
-            safe_local_macro_bindings,
-            observing_local_macro_bindings,
+            scope: LexicalScope {
+                imports: Rc::new(variant.imports.clone()),
+                macro_bindings: declared_macro_bindings(&variant.ast, &self.cfg_context),
+                local_macros: local_macros(
+                    &variant.ast,
+                    &self.cfg_context,
+                    &variant.declared_items,
+                    variant.no_implicit_prelude,
+                ),
+                ..LexicalScope::default()
+            },
             inactive_expr_cfg: false,
             in_expr: false,
             in_item_macro: false,
@@ -91,7 +82,6 @@ impl Observer {
             no_implicit_prelude: variant.no_implicit_prelude,
             macro_spans: Vec::new(),
             cfg_spans: Vec::new(),
-            strict_path_spans: Vec::new(),
         };
         visitor.visit_file(&variant.ast);
         visitor
@@ -123,25 +113,15 @@ struct ReferenceSite<'a> {
 impl DependencyCollector<'_> {
     fn collect(&mut self) {
         let variant = self.variant;
-        let top_level_scope = ResolutionScope {
-            aliases: &variant.use_aliases,
-            glob_imports: &variant.glob_imports,
-        };
-        for item in &variant.ast.items {
-            if let Item::Use(use_item) = item
-                && self
-                    .observer
-                    .cfg_context
-                    .evaluate_attributes(&use_item.attrs)
-                    != CfgDecision::Inactive
-            {
+        let top_level_scope = ResolutionScope::from(&variant.imports);
+        for item in active_items(&variant.ast, &self.observer.cfg_context) {
+            if let Item::Use(use_item) = item {
                 self.collect_use(use_item, &top_level_scope);
             }
         }
         let PathVisitor {
             paths,
             scoped_uses,
-            strict_path_spans,
             macro_spans,
             cfg_spans,
             ..
@@ -151,17 +131,14 @@ impl DependencyCollector<'_> {
         for scoped_use in &scoped_uses {
             self.collect_use(
                 &scoped_use.item,
-                &ResolutionScope {
-                    aliases: &scoped_use.aliases,
-                    glob_imports: &scoped_use.glob_imports,
-                },
+                &ResolutionScope::from(&*scoped_use.imports),
             );
         }
         if self.analysis_profile == AnalysisProfile::Compilation {
             self.push_visitor_issues(macro_spans, cfg_spans);
         }
         for observed_path in &paths {
-            self.collect_observed_path(observed_path, &strict_path_spans);
+            self.collect_observed_path(observed_path);
         }
     }
 
@@ -228,22 +205,15 @@ impl DependencyCollector<'_> {
         }
     }
 
-    fn collect_observed_path(
-        &mut self,
-        observed_path: &ObservedPath,
-        strict_path_spans: &[LineColumn],
-    ) {
+    fn collect_observed_path(&mut self, observed_path: &ObservedPath) {
         let compilation = self.analysis_profile == AnalysisProfile::Compilation;
-        let is_attribute_path = observed_path.requires_complete_resolution;
+        let is_attribute_path = observed_path.context == PathContext::Attribute;
         let path = &observed_path.path;
         let segments = syn_path_segments(path);
         let Some(first) = segments.first() else {
             return;
         };
-        let scope = ResolutionScope {
-            aliases: &observed_path.aliases,
-            glob_imports: &observed_path.glob_imports,
-        };
+        let scope = ResolutionScope::from(&*observed_path.imports);
         let site = ReferenceSite {
             path: &segments,
             reported_path: &segments,
@@ -285,7 +255,7 @@ impl DependencyCollector<'_> {
             let requires_resolution = compilation
                 && (is_attribute_path
                     || segments.len() > 1
-                    || strict_path_spans.contains(&path.span().start()));
+                    || observed_path.context == PathContext::Type);
             if starts_relative_path(first) || requires_resolution || may_reference_internal {
                 self.push_unresolved(&resolver, &site, "path");
             }
@@ -466,10 +436,6 @@ impl DependencyCollector<'_> {
 }
 
 /// Whether `first` starts a path that can only name something of this crate.
-fn starts_relative_path(first: &str) -> bool {
-    matches!(first, "crate" | "self" | "super")
-}
-
 fn candidate_id(
     source: &str,
     target: &str,

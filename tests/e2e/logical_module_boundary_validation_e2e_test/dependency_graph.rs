@@ -387,6 +387,50 @@ fn should_crate_visible_super_glob_reexport_resolves_in_both_profiles() {
 }
 
 #[test]
+fn should_source_union_observes_arguments_of_a_conditionally_redefined_macro() {
+    let observing = "macro_rules! emit { ($x:expr) => { $x }; }";
+    let discarding = "#[cfg(any())]\nmacro_rules! emit { ($x:expr) => { () }; }";
+    let call = "emit!(crate::dep::run());";
+    for source in [
+        format!("{observing}\n{discarding}\nfn main() {{ {call} }}"),
+        format!("{discarding}\n{observing}\nfn main() {{ {call} }}"),
+        format!("fn main() {{ {observing}\n{discarding}\n{call}\n{observing} }}"),
+        "fn main() { #[cfg(any())] macro_rules! matches { ($x:expr, $p:pat) => { false }; }\nlet _ = matches!(crate::dep::run(), ()); }".to_owned(),
+    ] {
+        // Arrange
+        let fixture = TempFixture::new("source-union-redefined-macro");
+        fixture.write(
+            "src/main.rs",
+            &format!("mod dep {{ pub fn run() {{}} }}\n{source}\n"),
+        );
+        fixture.write("policy.yaml", "rules: []\n");
+
+        // Act
+        let report = completed_json(
+            &run_check_with(
+                &fixture,
+                "bin",
+                "json",
+                &["--analysis-profile", "source-union"],
+            ),
+            0,
+        );
+
+        // Assert
+        assert!(
+            dependency_exists(
+                &report,
+                "crate",
+                "crate::dep",
+                "path-reference",
+                "internal-module"
+            ),
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn should_glob_import_keeps_unresolved_names_indeterminate_in_source_union() {
     // Arrange
     let fixture = TempFixture::new("glob-unresolved-source-union");
@@ -2249,6 +2293,111 @@ fn should_block_scopes_hide_only_the_names_of_their_namespace() {
         (
             "mod other { pub fn id() {} }",
             "use crate::other::id;\nfn run() { mod core { pub fn id() {} } use core::id; id() }",
+            vec![("crate::user", "crate::other", internal)],
+        ),
+        (
+            "mod other { pub fn id() {} }",
+            "use crate::other::*;\nfn run() { #[cfg(any())] let id = 1; id() }",
+            vec![("crate::user", "crate::other", internal); 2],
+        ),
+        (
+            "mod other { pub fn id() -> Option<i32> { None } }",
+            "use crate::other::*;\nfn run() { let id = id(); let _ = id; }",
+            vec![("crate::user", "crate::other", internal); 2],
+        ),
+        (
+            "mod other { pub fn id() -> Option<i32> { None } }",
+            "use crate::other::*;\nfn run() { for id in id() { let _ = id; } }",
+            vec![("crate::user", "crate::other", internal); 2],
+        ),
+        (
+            "mod other { pub fn id() -> Option<i32> { None } }",
+            "use crate::other::*;\nfn run() { if let Some(id) = id() { let _ = id; } else { id(); } }",
+            vec![("crate::user", "crate::other", internal); 3],
+        ),
+        (
+            "mod other { pub fn id() -> Option<i32> { None } }",
+            "use crate::other::*;\nfn run() { while let Some(id) = id() { let _ = id; } id(); }",
+            vec![("crate::user", "crate::other", internal); 3],
+        ),
+        (
+            "mod other { pub fn id() -> Option<i32> { None } }",
+            "use crate::other::*;\nfn run() { if let Some(id) = id() && let Some(_) = Some(id) { let _ = id; } }",
+            vec![("crate::user", "crate::other", internal); 2],
+        ),
+        (
+            "mod other { pub fn id() -> Option<i32> { None } pub type Item = i32; }",
+            "use crate::other::*;\nfn run() { while let Some(id) = Some(1) { fn inner() { id(); } let _ = id; } }",
+            vec![("crate::user", "crate::other", internal); 2],
+        ),
+        (
+            "mod other { pub fn id() -> Option<i32> { None } pub type Item = i32; }",
+            "use crate::other::*;\nfn run() { let Item = 1; let _: Item = 2; }",
+            vec![("crate::user", "crate::other", internal); 2],
+        ),
+        (
+            "mod other { pub fn id() -> Option<i32> { None } pub type Item = i32; }",
+            "use crate::other::*;\nfn run(x: Option<i32>) { let _ = matches!(x, Some(id) if id > 0); }",
+            vec![("crate::user", "crate::other", internal); 1],
+        ),
+        (
+            "mod other { pub fn id() -> Option<i32> { None } pub type Item = i32; }",
+            "use crate::other::*;\nfn run(x: i32) { match x { #[cfg(any())] 0 => (), _ => { id(); } } }",
+            vec![("crate::user", "crate::other", internal); 2],
+        ),
+        (
+            "mod other { pub fn id() -> Option<i32> { None } pub type Item = i32; }",
+            "use crate::other::*;\nstruct Pair { b: Option<i32> }\nfn run() { let _ = Pair { #[cfg(any())] a: 0, b: id() };  }",
+            vec![("crate::user", "crate::other", internal); 2],
+        ),
+        (
+            "mod other { pub fn id() -> Option<i32> { None } pub type Item = i32; }",
+            "use crate::other::*;\nstruct Pair { b: i32 }\nfn run(x: Pair) { let Pair { #[cfg(any())] a, b } = x; let _ = b; id(); }",
+            vec![("crate::user", "crate::other", internal); 2],
+        ),
+        (
+            "mod other { pub fn id() {} }",
+            "use crate::other::*;\nstruct Pair { b: u8 }\nfn run(x: Option<Pair>) { while let Some(Pair { #[cfg(any())] id, b: _ }) = x { id(); } }",
+            vec![("crate::user", "crate::other", internal); 2],
+        ),
+        (
+            "mod other { pub fn run() {} }",
+            "fn check() { macro_rules! emit { ($x:expr) => { $x }; }\n#[cfg(any())] macro_rules! emit { ($x:expr) => { () }; }\nemit!(crate::other::run()); }",
+            vec![("crate::user", "crate::other", internal)],
+        ),
+        (
+            "mod other { pub fn run() {} }",
+            "fn check() { macro_rules! wrap { ($x:expr) => { matches!($x, ()) }; }\nlet _ = wrap!(crate::other::run());\nmacro_rules! matches { ($x:expr, $p:pat) => { false }; } }",
+            vec![("crate::user", "crate::other", internal)],
+        ),
+        (
+            "mod other { pub fn value() -> u8 { 1 } }",
+            "fn check() -> Result<(), String> { macro_rules! require { ($a:expr, $e:expr, $l:literal) => { if $a != $e { return Err(format!(\"{} must be {}\", $l, $e)); } }; }\nrequire!(crate::other::value(), 1, \"value\");\nfn format() {}\nOk(()) }",
+            vec![("crate::user", "crate::other", internal)],
+        ),
+        (
+            "mod other { pub fn run() {} }",
+            "#[allow(unused_macros)]\nmacro_rules! emit { ($x:expr) => { $x }; }\nmacro_rules! emit { ($x:expr) => { $x }; }\nfn check() { emit!(crate::other::run()); }",
+            vec![("crate::user", "crate::other", internal)],
+        ),
+        (
+            "mod other { pub fn id() {} }",
+            "use crate::other::*;\nstruct Pair { b: u8 }\nfn run(x: Pair) { match x { Pair { #[cfg(any())] a, b: _ } => id() } }",
+            vec![("crate::user", "crate::other", internal); 2],
+        ),
+        (
+            "mod other { pub struct Sized<const N: usize>; }",
+            "use crate::other::*;\nfn run() { const SIZE: usize = 1; let _: crate::other::Sized<SIZE>; }",
+            vec![("crate::user", "crate::other", internal); 2],
+        ),
+        (
+            "",
+            "struct Item;\nimpl Item { fn first<core>(_: core) {} fn second() { core::mem::drop(1) } }",
+            vec![("crate::user", "core", external)],
+        ),
+        (
+            "mod other { pub trait Mark {} }",
+            "fn run<F: for<T: crate::other::Mark> Fn()>() {}",
             vec![("crate::user", "crate::other", internal)],
         ),
         (

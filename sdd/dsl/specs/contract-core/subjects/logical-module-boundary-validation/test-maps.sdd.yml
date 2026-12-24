@@ -138,6 +138,11 @@ test_maps:
         guarantees:
           - source-union-cfg-branches-observed
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_source_union_observes_arguments_of_a_conditionally_redefined_macro
+        partition: source-union-request-present
+        guarantees:
+          - source-union-cfg-branches-observed
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
         symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_source_union_observes_both_an_extern_crate_and_an_item_of_one_name
         partition: source-union-request-present
         guarantees:
@@ -1632,6 +1637,22 @@ test_maps:
           - report-decision-supported
           - report-violations-present
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_derive_alias_with_a_raw_identifier_is_indeterminate
+        partition: completed-check-request
+        guarantees:
+          - indeterminate-decision
+          - analysis-issues-present
+          - analysis-issue-code-supported
+          - analysis-issue-reason-present
+          - analysis-issue-affected-scope-present
+          - possible-policy-impact-rule-ids-present
+          - analysis-observation-outcome-supported
+          - analysis-policy-impact-outcome-supported
+          - report-serialization-supported
+          - report-ordering-canonical
+          - report-decision-supported
+          - report-violations-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
         symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unknown_external_single_segment_derive_alias_is_indeterminate
         partition: completed-check-request
         guarantees:
@@ -1907,6 +1928,38 @@ test_maps:
           - report-violations-present
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
         symbol: logical_module_boundary_validation_e2e_test::validation_report::should_unresolved_single_segment_type_is_indeterminate
+        partition: completed-check-request
+        guarantees:
+          - indeterminate-decision
+          - analysis-issues-present
+          - analysis-issue-code-supported
+          - analysis-issue-reason-present
+          - analysis-issue-affected-scope-present
+          - possible-policy-impact-rule-ids-present
+          - analysis-observation-outcome-supported
+          - analysis-policy-impact-outcome-supported
+          - report-serialization-supported
+          - report-ordering-canonical
+          - report-decision-supported
+          - report-violations-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_path_above_the_crate_root_is_indeterminate
+        partition: completed-check-request
+        guarantees:
+          - indeterminate-decision
+          - analysis-issues-present
+          - analysis-issue-code-supported
+          - analysis-issue-reason-present
+          - analysis-issue-affected-scope-present
+          - possible-policy-impact-rule-ids-present
+          - analysis-observation-outcome-supported
+          - analysis-policy-impact-outcome-supported
+          - report-serialization-supported
+          - report-ordering-canonical
+          - report-decision-supported
+          - report-violations-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_redefined_local_macro_with_an_unsupported_definition_is_indeterminate
         partition: completed-check-request
         guarantees:
           - indeterminate-decision

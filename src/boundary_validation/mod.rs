@@ -9,7 +9,7 @@ pub(crate) use crate::boundary_evaluation::{
     LogicalModule, ModuleDeclaration, NormalizedSddCoverage, NormalizedSddPolicy,
     NormalizedSddProvenance, NormalizedSddSourceArtifact, ObservedDependencyGraph,
     PolicyEvaluation, RuleKind, ScopedComponentAttribution, Severity, SourceEvidence, TargetScope,
-    UnmatchedPattern, ValidationDecision, ValidationResult, ViolationKind, matches_pattern,
+    UnmatchedPattern, ValidationDecision, ValidationResult, ViolationKind,
 };
 pub(crate) use error::{CruiserError, Result};
 pub(crate) use use_case::{

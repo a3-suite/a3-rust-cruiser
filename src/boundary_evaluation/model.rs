@@ -3,6 +3,8 @@ use std::{
     collections::{BTreeMap, BTreeSet},
 };
 
+use super::pattern::matches_any;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AnalysisProfile {
     Compilation,
@@ -28,6 +30,17 @@ pub struct AnalysisContext {
     pub target_triple: String,
     pub include: Vec<String>,
     pub exclude: Vec<String>,
+}
+
+impl AnalysisContext {
+    pub(crate) fn excludes(&self, module_id: &str) -> bool {
+        matches_any(&self.exclude, module_id)
+    }
+
+    pub(crate) fn selects(&self, module_id: &str) -> bool {
+        (self.include.is_empty() || matches_any(&self.include, module_id))
+            && !self.excludes(module_id)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -71,7 +84,7 @@ impl DependencyKind {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TargetScope {
     InternalModule,
     ExternalCrate,
@@ -85,6 +98,16 @@ pub struct Dependency {
     pub kind: DependencyKind,
     pub target_scope: TargetScope,
     pub evidence: SourceEvidence,
+}
+
+impl Dependency {
+    pub(crate) fn canonical_cmp(&self, other: &Self) -> Ordering {
+        self.canonical_key().cmp(&other.canonical_key())
+    }
+
+    fn canonical_key(&self) -> (&str, &str, DependencyKind, &SourceEvidence) {
+        (&self.source, &self.target, self.kind, &self.evidence)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

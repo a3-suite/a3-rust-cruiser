@@ -1,12 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use super::evaluation::canonical_cycle;
 use super::model::{
-    AnalysisContext, AnalysisIssue, AnalysisObservationOutcome, BoundaryRule, BoundaryViolation,
-    Dependency, LogicalModule, NormalizedSddCoverage, NormalizedSddPolicy, ObservedDependencyGraph,
-    RuleKind, ScopedComponentAttribution, Severity, TargetScope, UnresolvedModuleAttribution,
-    ViolationKind,
+    AnalysisIssue, AnalysisObservationOutcome, BoundaryRule, BoundaryViolation, Dependency,
+    LogicalModule, NormalizedSddCoverage, NormalizedSddPolicy, ObservedDependencyGraph, RuleKind,
+    ScopedComponentAttribution, Severity, TargetScope, UnresolvedModuleAttribution, ViolationKind,
 };
-use super::pattern::matches_pattern;
 
 pub fn assess_normalized_sdd(
     issues: &mut Vec<AnalysisIssue>,
@@ -123,7 +122,7 @@ pub fn assess_normalized_sdd(
         })
         .filter_map(|issue| issue.observation.source_module.clone())
         .filter(|module_id| !observed_module_ids.contains(module_id.as_str()))
-        .filter(|module_id| is_selected(&graph.analysis_context, module_id))
+        .filter(|module_id| graph.analysis_context.selects(module_id))
         .collect::<BTreeSet<_>>();
     for module_id in unobserved_sources {
         let unresolved = UnresolvedModuleAttribution {
@@ -190,16 +189,9 @@ pub fn component_cycle_violations(
     for (&source, targets) in &edges {
         for &target in targets.keys() {
             if components[source] != components[target]
-                && let Some(mut path) = shortest_path(&edges, target, source)
+                && let Some(path) = shortest_path(&edges, target, source)
             {
-                // A simple cycle has distinct modules, so its canonical form starts at the
-                // smallest one; comparing every rotation would be cubic over long rings.
-                let smallest = (0..path.len())
-                    .min_by_key(|&index| &path[index])
-                    .unwrap_or(0);
-                path.rotate_left(smallest);
-                path.push(path[0].clone());
-                cycles.insert(path);
+                cycles.insert(canonical_cycle(path));
             }
         }
     }
@@ -247,18 +239,6 @@ fn shortest_path<'a>(
         }
     }
     None
-}
-
-fn is_selected(context: &AnalysisContext, module_id: &str) -> bool {
-    (context.include.is_empty()
-        || context
-            .include
-            .iter()
-            .any(|pattern| matches_pattern(pattern, module_id)))
-        && !context
-            .exclude
-            .iter()
-            .any(|pattern| matches_pattern(pattern, module_id))
 }
 
 fn resolve_module_attribution(

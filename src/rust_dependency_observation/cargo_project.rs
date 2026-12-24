@@ -105,48 +105,27 @@ pub(super) fn declared_external_crates(
     let mut crates = BTreeSet::new();
     let mut context_dependent = BTreeSet::new();
     let mut source_union_candidates = BTreeSet::new();
-    collect_dependency_names(
-        dependency_table(manifest.get("dependencies"), "dependencies")?,
-        Some(&active_features),
-        &mut crates,
-        &mut context_dependent,
-    )?;
-    if is_dev_compilation_target(&context.compilation_target) {
+    let sections = linked_dependency_sections(&context.compilation_target);
+    for section in sections {
         collect_dependency_names(
-            dependency_table(manifest.get("dev-dependencies"), "dev-dependencies")?,
+            manifest_table(manifest.get(*section), section)?,
             Some(&active_features),
             &mut crates,
             &mut context_dependent,
         )?;
     }
     source_union_candidates.extend(context_dependent.iter().cloned());
-    let targets = match manifest.get("target") {
-        Some(value) => Some(value.as_table().ok_or_else(|| {
-            CruiserError::InvalidInput("Cargo.toml target must be a table".to_owned())
-        })?),
-        None => None,
-    };
+    let targets = manifest_table(manifest.get("target"), "target")?;
     if let Some(targets) = targets {
         for (selector, target) in targets {
-            let target = target.as_table().ok_or_else(|| {
-                CruiserError::InvalidInput(format!("Cargo.toml target.{selector} must be a table"))
-            })?;
+            let target = target_table(selector, target)?;
             if selector == &context.target_triple {
                 let previous_context_dependent = context_dependent.clone();
-                collect_dependency_names(
-                    dependency_table(
-                        target.get("dependencies"),
-                        &format!("target.{selector}.dependencies"),
-                    )?,
-                    Some(&active_features),
-                    &mut crates,
-                    &mut context_dependent,
-                )?;
-                if is_dev_compilation_target(&context.compilation_target) {
+                for section in sections {
                     collect_dependency_names(
-                        dependency_table(
-                            target.get("dev-dependencies"),
-                            &format!("target.{selector}.dev-dependencies"),
+                        manifest_table(
+                            target.get(*section),
+                            &format!("target.{selector}.{section}"),
                         )?,
                         Some(&active_features),
                         &mut crates,
@@ -163,7 +142,7 @@ pub(super) fn declared_external_crates(
                     CfgDecision::Active => collect_runtime_dependency_names(
                         target,
                         selector,
-                        is_dev_compilation_target(&context.compilation_target),
+                        sections,
                         Some(&active_features),
                         &mut crates,
                     )?,
@@ -175,7 +154,7 @@ pub(super) fn declared_external_crates(
                 collect_runtime_dependency_names(
                     target,
                     selector,
-                    is_dev_compilation_target(&context.compilation_target),
+                    sections,
                     None,
                     &mut source_union_candidates,
                 )?;
@@ -189,20 +168,19 @@ pub(super) fn declared_external_crates(
     Ok((crates, context_dependent))
 }
 
-fn is_dev_compilation_target(target: &str) -> bool {
-    matches!(
-        target.split_once(':').map_or(target, |(kind, _)| kind),
-        "example" | "test" | "bench"
-    )
+/// The manifest sections whose crates the compilation target links.
+fn linked_dependency_sections(compilation_target: &str) -> &'static [&'static str] {
+    let kind = compilation_target
+        .split_once(':')
+        .map_or(compilation_target, |(kind, _)| kind);
+    match kind {
+        "example" | "test" | "bench" => &["dependencies", "dev-dependencies"],
+        _ => &["dependencies"],
+    }
 }
 
 fn active_features(manifest: &toml::Value, requested: &[String]) -> Result<BTreeSet<String>> {
-    let feature_table = match manifest.get("features") {
-        Some(value) => Some(value.as_table().ok_or_else(|| {
-            CruiserError::InvalidInput("Cargo.toml features must be a table".to_owned())
-        })?),
-        None => None,
-    };
+    let feature_table = manifest_table(manifest.get("features"), "features")?;
     let mut active = requested.iter().cloned().collect::<BTreeSet<_>>();
     if feature_table.is_some_and(|features| features.contains_key("default")) {
         active.insert("default".to_owned());
@@ -283,7 +261,7 @@ fn collect_all_dependency_names(
     names: &mut BTreeSet<String>,
 ) -> Result<()> {
     for section in ["dependencies", "dev-dependencies", "build-dependencies"] {
-        let table = dependency_table(target.get(section), &format!("target.{selector}.{section}"))?;
+        let table = manifest_table(target.get(section), &format!("target.{selector}.{section}"))?;
         let mut active = BTreeSet::new();
         let mut conditional = BTreeSet::new();
         collect_dependency_names(table, None, &mut active, &mut conditional)?;
@@ -296,17 +274,15 @@ fn collect_all_dependency_names(
 fn collect_runtime_dependency_names(
     target: &toml::value::Table,
     selector: &str,
-    include_dev_dependencies: bool,
+    sections: &[&str],
     active_features: Option<&BTreeSet<String>>,
     names: &mut BTreeSet<String>,
 ) -> Result<()> {
-    let sections = if include_dev_dependencies {
-        [Some("dependencies"), Some("dev-dependencies")]
-    } else {
-        [Some("dependencies"), None]
-    };
-    for section in sections.into_iter().flatten() {
-        let table = dependency_table(target.get(section), &format!("target.{selector}.{section}"))?;
+    for section in sections {
+        let table = manifest_table(
+            target.get(*section),
+            &format!("target.{selector}.{section}"),
+        )?;
         let mut active = BTreeSet::new();
         let mut conditional = BTreeSet::new();
         collect_dependency_names(table, active_features, &mut active, &mut conditional)?;
@@ -318,7 +294,7 @@ fn collect_runtime_dependency_names(
     Ok(())
 }
 
-fn dependency_table<'a>(
+fn manifest_table<'a>(
     value: Option<&'a toml::Value>,
     name: &str,
 ) -> Result<Option<&'a toml::value::Table>> {
@@ -331,27 +307,28 @@ fn dependency_table<'a>(
         .transpose()
 }
 
+fn target_table<'a>(selector: &str, target: &'a toml::Value) -> Result<&'a toml::value::Table> {
+    target.as_table().ok_or_else(|| {
+        CruiserError::InvalidInput(format!("Cargo.toml target.{selector} must be a table"))
+    })
+}
+
 fn validate_manifest_dependency_shapes(manifest: &toml::Value) -> Result<()> {
     for section in ["dependencies", "dev-dependencies", "build-dependencies"] {
         let mut active = BTreeSet::new();
         let mut conditional = BTreeSet::new();
         collect_dependency_names(
-            dependency_table(manifest.get(section), section)?,
+            manifest_table(manifest.get(section), section)?,
             None,
             &mut active,
             &mut conditional,
         )?;
     }
-    let Some(targets) = manifest.get("target") else {
+    let Some(targets) = manifest_table(manifest.get("target"), "target")? else {
         return Ok(());
     };
-    let targets = targets.as_table().ok_or_else(|| {
-        CruiserError::InvalidInput("Cargo.toml target must be a table".to_owned())
-    })?;
     for (selector, target) in targets {
-        let target = target.as_table().ok_or_else(|| {
-            CruiserError::InvalidInput(format!("Cargo.toml target.{selector} must be a table"))
-        })?;
+        let target = target_table(selector, target)?;
         let mut names = BTreeSet::new();
         collect_all_dependency_names(target, selector, &mut names)?;
     }
@@ -381,38 +358,10 @@ pub(super) fn target_entry(
     let (target_kind, target_name) = target.split_once(':').unwrap_or((target, ""));
     let mut issues = Vec::new();
     let path = match target_kind {
-        "lib" => {
-            let explicit = manifest.get("lib").and_then(toml::Value::as_table);
-            if explicit.is_none() && !package_auto_enabled(manifest, "autolib")? {
-                return Err(CruiserError::InvalidInput(
-                    "library target not found: lib".to_owned(),
-                ));
-            }
-            match explicit
-                .and_then(|target| target.get("path"))
-                .and_then(toml::Value::as_str)
-            {
-                Some(path) => project_root.join(path),
-                None => project_root.join("src/lib.rs"),
-            }
-        }
-        "bin" => {
-            if target_name.is_empty() {
-                return Err(CruiserError::InvalidInput(
-                    "bin target requires a name".to_owned(),
-                ));
-            }
-            resolve_named_target(
-                project_root,
-                manifest,
-                "bin",
-                target_name,
-                manifest_package,
-                context,
-                &mut issues,
-            )?
-        }
-        "example" | "test" | "bench" => {
+        "lib" => library_path(project_root, manifest)?.ok_or_else(|| {
+            CruiserError::InvalidInput("library target not found: lib".to_owned())
+        })?,
+        "bin" | "example" | "test" | "bench" => {
             if target_name.is_empty() {
                 return Err(CruiserError::InvalidInput(format!(
                     "{target_kind} target requires a name"
@@ -445,15 +394,20 @@ pub(super) fn target_entry(
 }
 
 pub(super) fn has_library_target(project_root: &Path, manifest: &toml::Value) -> Result<bool> {
-    let path = match manifest.get("lib").and_then(toml::Value::as_table) {
-        Some(target) => match target.get("path").and_then(toml::Value::as_str) {
-            Some(path) => project_root.join(path),
-            None => project_root.join("src/lib.rs"),
-        },
-        None if package_auto_enabled(manifest, "autolib")? => project_root.join("src/lib.rs"),
-        None => return Ok(false),
-    };
-    Ok(path.is_file())
+    Ok(library_path(project_root, manifest)?.is_some_and(|path| path.is_file()))
+}
+
+/// The source of the library target, or none if the manifest does not have the target.
+fn library_path(project_root: &Path, manifest: &toml::Value) -> Result<Option<PathBuf>> {
+    let explicit = manifest.get("lib").and_then(toml::Value::as_table);
+    if explicit.is_none() && !package_auto_enabled(manifest, "autolib")? {
+        return Ok(None);
+    }
+    let path = explicit
+        .and_then(|target| target.get("path"))
+        .and_then(toml::Value::as_str)
+        .unwrap_or("src/lib.rs");
+    Ok(Some(project_root.join(path)))
 }
 
 fn resolve_named_target(
@@ -512,21 +466,10 @@ fn collect_required_feature_issue(
     context: &AnalysisContext,
     issues: &mut Vec<AnalysisIssue>,
 ) -> Result<()> {
-    let required_features = match target.get("required-features") {
-        Some(value) => Some(value.as_array().ok_or_else(|| {
-            CruiserError::InvalidInput("required-features must be an array".to_owned())
-        })?),
-        None => None,
-    };
-    let mut missing = Vec::new();
-    for feature in required_features.into_iter().flatten() {
-        let feature = feature.as_str().ok_or_else(|| {
-            CruiserError::InvalidInput("required-features entries must be text".to_owned())
-        })?;
-        if !context.features.iter().any(|active| active == feature) {
-            missing.push(feature);
-        }
-    }
+    let missing = required_features(target)?
+        .into_iter()
+        .filter(|feature| !context.features.iter().any(|active| active == feature))
+        .collect::<Vec<_>>();
     if !missing.is_empty() {
         issues.push(AnalysisIssue::analysis_context_unresolved(
             "analysis.unsupported-analysis-context",
@@ -542,6 +485,23 @@ fn collect_required_feature_issue(
         ));
     }
     Ok(())
+}
+
+fn required_features(target: &toml::value::Table) -> Result<Vec<&str>> {
+    let Some(value) = target.get("required-features") else {
+        return Ok(Vec::new());
+    };
+    let features = value.as_array().ok_or_else(|| {
+        CruiserError::InvalidInput("required-features must be an array".to_owned())
+    })?;
+    features
+        .iter()
+        .map(|feature| {
+            feature.as_str().ok_or_else(|| {
+                CruiserError::InvalidInput("required-features entries must be text".to_owned())
+            })
+        })
+        .collect()
 }
 
 fn package_auto_enabled(manifest: &toml::Value, key: &str) -> Result<bool> {
@@ -594,16 +554,7 @@ fn validate_manifest_target_shapes(manifest: &toml::Value) -> Result<()> {
                     "Cargo.toml {kind} target.path must be text"
                 )));
             }
-            if let Some(required) = target.get("required-features") {
-                let required = required.as_array().ok_or_else(|| {
-                    CruiserError::InvalidInput("required-features must be an array".to_owned())
-                })?;
-                if required.iter().any(|feature| !feature.is_str()) {
-                    return Err(CruiserError::InvalidInput(
-                        "required-features entries must be text".to_owned(),
-                    ));
-                }
-            }
+            required_features(target)?;
         }
     }
     Ok(())
