@@ -734,7 +734,7 @@ fn should_cyclic_resolved_dependency_declarations_are_rejected() {
 fn should_duplicate_scope_dependency_is_rejected() {
     // Arrange
     let fixture = TempFixture::new("duplicate-scope-dependency");
-    let valid = with_logical_scopes(
+    let valid = with_scopes(
         &resolved_implementation_attribution(&fixture),
         &["a", "b", "c"],
     );
@@ -765,13 +765,7 @@ fn should_scope_dependency_on_an_unknown_scope_is_rejected() {
     for (from, to) in [("fixture", "missing"), ("missing", "fixture")] {
         // Arrange
         let fixture = TempFixture::new("unknown-scope-dependency");
-        // `missing` has a projection only, which does not make it a current scope.
-        let attribution = resolved_implementation_attribution(&fixture).replacen(
-            "    - dsl_name: physical-structure\n",
-            "    - dsl_name: projection\n      version: 2\n      artifact_identity:\n        axes:\n          scope_path: missing\n      sha256: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n    - dsl_name: physical-structure\n",
-            1,
-        );
-        let content = attribution.replacen(
+        let content = resolved_implementation_attribution(&fixture).replacen(
             "scope_dependencies: []",
             &format!(
                 "scope_dependencies:\n  - from_scope: {from}\n    to_scope: {to}\n    contract_refs:\n      - contract_id: contract.example"
@@ -793,12 +787,61 @@ fn should_scope_dependency_on_an_unknown_scope_is_rejected() {
     }
 }
 
-fn with_logical_scopes(attribution: &str, scopes: &[&str]) -> String {
+#[test]
+fn should_scope_without_both_provenance_artifacts_is_rejected() {
+    let cases: [&[(&str, &str)]; 4] = [
+        &[("logical-structure", "scope_path: other")],
+        &[("projection", "scope_path: other")],
+        // Both DSLs gain one artifact, for different scopes.
+        &[
+            ("logical-structure", "scope_path: other"),
+            ("projection", "scope_path: another"),
+        ],
+        // A second artifact of one scope differs only by an extra identity axis.
+        &[(
+            "logical-structure",
+            "scope_path: fixture\n          view: second",
+        )],
+    ];
+
+    for added in cases {
+        // Arrange
+        let fixture = TempFixture::new("incomplete-scope-provenance");
+        let artifacts: String = added
+            .iter()
+            .map(|(dsl_name, axes)| {
+                format!(
+                    "    - dsl_name: {dsl_name}\n      version: 2\n      artifact_identity:\n        axes:\n          {axes}\n      sha256: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n"
+                )
+            })
+            .collect();
+        let content = resolved_implementation_attribution(&fixture).replacen(
+            "    - dsl_name: physical-structure\n",
+            &format!("{artifacts}    - dsl_name: physical-structure\n"),
+            1,
+        );
+        fixture.write("resolved-implementation-attribution.sdd.yml", &content);
+        // A broken manifest shows that the provenance is rejected before observation.
+        fixture.write("Cargo.toml", "[package");
+
+        // Act
+        let output = run_resolved_attribution_check(&fixture, &[]);
+
+        // Assert
+        assert_execution_failure(
+            &output,
+            "one logical structure and one projection per scope",
+        );
+    }
+}
+
+fn with_scopes(attribution: &str, scopes: &[&str]) -> String {
     let artifacts: String = scopes
         .iter()
-        .map(|scope| {
+        .flat_map(|scope| ["logical-structure", "projection"].map(|dsl_name| (dsl_name, scope)))
+        .map(|(dsl_name, scope)| {
             format!(
-                "    - dsl_name: logical-structure\n      version: 2\n      artifact_identity:\n        axes:\n          scope_path: {scope}\n      sha256: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n"
+                "    - dsl_name: {dsl_name}\n      version: 2\n      artifact_identity:\n        axes:\n          scope_path: {scope}\n      sha256: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n"
             )
         })
         .collect();

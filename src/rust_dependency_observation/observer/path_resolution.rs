@@ -460,6 +460,60 @@ fn self_crate_rooted(
     })
 }
 
+/// The module a `crate`-rooted path names, following the modules re-exported along it.
+fn canonical_module_path(
+    resolver: &PathResolver<'_>,
+    context: &PathResolutionContext<'_>,
+    path: &[String],
+    alias_depth: usize,
+) -> Option<Vec<String>> {
+    let (root, segments) = path.split_first()?;
+    if root != "crate" || alias_depth > resolver.records.len() {
+        return None;
+    }
+    let mut module = root.clone();
+    for segment in segments {
+        let child = format!("{module}::{segment}");
+        let variants = &resolver.records.get(&module)?.variants;
+        let reexports = variants
+            .iter()
+            .filter_map(|variant| variant.use_aliases.get(segment))
+            .flatten()
+            .collect::<Vec<_>>();
+        if context.all_modules.contains(&child) {
+            // cfg branches may give one name to a module and to a re-export.
+            if !reexports.is_empty() {
+                return None;
+            }
+            module = child;
+            continue;
+        }
+        // Another cfg branch may supply the name through a glob instead.
+        if variants
+            .iter()
+            .any(|variant| !variant.public_glob_imports.is_empty())
+        {
+            return None;
+        }
+        let mut target = None;
+        for reexport in reexports {
+            let rooted = crate_rooted(&module, reexport)
+                .or_else(|| child_module_rooted(context, &module, reexport))?;
+            let found =
+                canonical_module_path(resolver, context, &rooted.path, alias_depth + 1)?.join("::");
+            // cfg variants may re-export different modules under one name.
+            if *target.get_or_insert_with(|| found.clone()) != found {
+                return None;
+            }
+        }
+        module = target?;
+    }
+    context
+        .all_modules
+        .contains(&module)
+        .then(|| module.split("::").map(str::to_owned).collect())
+}
+
 /// The namespace of the item an alias imports, known only for items declared in this crate,
 /// directly or through re-exports rooted at `crate`, `self`, `super` or a child module.
 fn alias_namespace(
@@ -508,15 +562,22 @@ fn alias_namespace(
     if alias.absolute_external || parent.is_empty() {
         return AliasNamespace::Unknown;
     }
+    // Resolution would stop short of a re-exported module, so a crate-rooted parent is first
+    // rewritten to the module it names.
+    let canonical;
+    let parent = if parent[0] == "crate" {
+        let Some(path) = canonical_module_path(resolver, context, parent, alias_depth) else {
+            return AliasNamespace::Unknown;
+        };
+        canonical = path;
+        &canonical[..]
+    } else {
+        parent
+    };
     let parents = resolve_path_inner(resolver, context, parent, false, alias_depth + 1);
     let mut namespace = AliasNamespace::Unknown;
     for (module, scope) in parents {
         if scope != TargetScope::InternalModule {
-            return AliasNamespace::Unknown;
-        }
-        // Resolution stops at the last module when a later segment is a re-exported module, whose
-        // names must not be read from that module.
-        if parent[0] == "crate" && module != parent.join("::") {
             return AliasNamespace::Unknown;
         }
         let Some(record) = resolver.records.get(&module) else {

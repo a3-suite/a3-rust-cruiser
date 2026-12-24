@@ -1662,6 +1662,16 @@ fn should_reexport_alias_of_an_uncertain_namespace_keeps_its_target() {
             "#[cfg(unix)]\n#[allow(non_camel_case_types)]\npub struct io {}\n#[cfg(not(unix))]\npub fn io() {}\n",
             "pub use crate::facade::io;\n",
         ),
+        // One name is a module in one cfg branch and a re-exported module in the other.
+        (
+            "#[cfg(unix)]\npub(crate) use crate::origin as inner;\n#[cfg(not(unix))]\npub(crate) mod inner { pub fn io() {} }\n",
+            "pub use crate::facade::inner::io;\n",
+        ),
+        // One cfg branch re-exports a module with a value and a glob supplies one with a type.
+        (
+            "pub mod values { pub fn io() {} }\n#[cfg(unix)]\npub(crate) use self::values as inner;\n#[cfg(not(unix))]\npub use crate::reexp::hidden::*;\n",
+            "pub use crate::facade::inner::io;\npub mod hidden { pub mod inner { #[allow(non_camel_case_types)]\npub struct io; impl io { pub fn stdout() {} } } }\n",
+        ),
     ];
 
     for (facade, reexport) in cases {
@@ -1910,6 +1920,55 @@ fn should_value_generated_by_an_item_macro_keeps_a_type_reexport_ambiguous() {
         "{}",
         report["analysis_issues"]
     );
+}
+
+#[test]
+fn should_value_imported_through_reexported_modules_does_not_root_a_path() {
+    for import in [
+        "crate::facade::inner::io",
+        "crate::facade::outer::io",
+        "super::facade::inner::io",
+    ] {
+        // Arrange
+        let fixture = TempFixture::new("value-through-reexported-module");
+        fixture.write(
+            "src/main.rs",
+            "mod facade;\nmod origin;\nmod user;\nfn main() {}\n",
+        );
+        fixture.write(
+            "src/facade.rs",
+            "pub(crate) use crate::origin as inner;\npub(crate) use self::inner as outer;\n",
+        );
+        fixture.write("src/origin.rs", "pub fn io() {}\n");
+        fixture.write(
+            "src/user.rs",
+            &format!("use {import};\nuse std::*;\npub fn run() {{ let _ = io::stdout(); }}\n"),
+        );
+        fixture.write("policy.yaml", "rules: []\n");
+
+        // Act
+        let report = completed_json(&run_check(&fixture, "json"), 0);
+
+        // Assert
+        assert!(
+            dependency_exists(
+                &report,
+                "crate::user",
+                "std",
+                "path-reference",
+                "external-crate"
+            ),
+            "{import}: {}",
+            report["dependencies"]
+        );
+        assert!(!dependency_exists(
+            &report,
+            "crate::user",
+            "crate::facade",
+            "path-reference",
+            "internal-module"
+        ));
+    }
 }
 
 #[test]

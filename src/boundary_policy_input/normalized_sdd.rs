@@ -295,6 +295,25 @@ fn validate_provenance(provenance: &SourceProvenanceDto) -> Result<()> {
             "normalized family provenance requires scoped logical and projection artifacts and exactly one global physical artifact",
         ));
     }
+    // The owner resolves one logical structure and one projection for every current scope.
+    let scopes_of = |dsl_name: &str| {
+        let mut scopes = provenance
+            .artifacts
+            .iter()
+            .filter(|artifact| artifact.dsl_name == dsl_name)
+            .filter_map(|artifact| artifact.artifact_identity.axes.get("scope_path"))
+            .collect::<Vec<_>>();
+        scopes.sort();
+        scopes
+    };
+    let logical_scopes = scopes_of("logical-structure");
+    if logical_scopes.windows(2).any(|pair| pair[0] == pair[1])
+        || logical_scopes != scopes_of("projection")
+    {
+        return Err(invalid_boundary_policy_input(
+            "normalized family provenance requires one logical structure and one projection per scope",
+        ));
+    }
     Ok(())
 }
 
