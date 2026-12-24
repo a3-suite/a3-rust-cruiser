@@ -44,7 +44,7 @@
    a3-rust-cruiser check <project-root> --resolved-implementation-attribution <resolved-implementation-attribution-path> --package <package> --target <target-kind>:<target-name> --target-triple <target-triple> --format json
    ```
 
-5. 対象プロジェクトがfeature、cfg、解析範囲を明示している場合だけ、対応する`--feature`、`--cfg`、`--include`、`--exclude`を追加する。
+5. 対象プロジェクトがfeature、cfg、解析範囲を明示している場合だけ、対応する`--feature`、`--no-default-features`、`--cfg`、`--include`、`--exclude`を追加する。`default` featureは、`--no-default-features`を指定しない限り有効になる。
 6. 複数のpackageまたはtargetが対象なら、解析コンテキストごとに独立して実行する。
 
 ## 入力物が利用できない場合

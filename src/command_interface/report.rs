@@ -13,6 +13,7 @@ pub struct ValidationReport {
     pub serialization: String,
     pub ordering: String,
     pub analysis_context: AnalysisContext,
+    pub effective_features: Vec<String>,
     pub modules: Vec<LogicalModule>,
     pub module_declarations: Vec<ModuleDeclaration>,
     pub dependencies: Vec<Dependency>,
@@ -79,6 +80,7 @@ pub fn build(result: ValidationResult, serialization: &str) -> ValidationReport 
         serialization: serialization.to_owned(),
         ordering: "canonical".to_owned(),
         analysis_context: graph.analysis_context,
+        effective_features: graph.effective_features,
         modules: graph.modules,
         module_declarations: graph.module_declarations,
         dependencies: graph.dependencies,
@@ -106,7 +108,7 @@ fn report_value(report: &ValidationReport) -> Value {
         "schema_version": report.schema_version,
         "serialization": report.serialization,
         "ordering": report.ordering,
-        "analysis_context": analysis_context_value(&report.analysis_context),
+        "analysis_context": analysis_context_value(&report.analysis_context, &report.effective_features),
         "modules": report.modules.iter().map(|module| json!({"id": module.id})).collect::<Vec<_>>(),
         "module_declarations": report.module_declarations.iter().map(module_declaration_value).collect::<Vec<_>>(),
         "dependencies": report.dependencies.iter().map(dependency_value).collect::<Vec<_>>(),
@@ -200,12 +202,14 @@ fn unmatched_pattern_value(unmatched: &UnmatchedPattern) -> Value {
     Value::Object(value)
 }
 
-fn analysis_context_value(context: &AnalysisContext) -> Value {
+fn analysis_context_value(context: &AnalysisContext, effective_features: &[String]) -> Value {
     json!({
         "analysis_profile": context.analysis_profile.as_str(),
         "package": context.package,
         "compilation_target": context.compilation_target,
         "features": context.features,
+        "no_default_features": context.no_default_features,
+        "effective_features": effective_features,
         "cfg": context.cfg,
         "target_triple": context.target_triple,
         "include": context.include,
@@ -286,6 +290,14 @@ pub fn to_text(report: &ValidationReport) -> String {
     ));
     output.push_line("features:");
     for feature in &report.analysis_context.features {
+        output.push_line(&format!("  - {feature}"));
+    }
+    output.push_line(&format!(
+        "no_default_features: {}",
+        report.analysis_context.no_default_features
+    ));
+    output.push_line("effective_features:");
+    for feature in &report.effective_features {
         output.push_line(&format!("  - {feature}"));
     }
     output.push_line("cfg:");
@@ -515,11 +527,13 @@ mod tests {
                 package: "fixture".to_owned(),
                 compilation_target: "bin:fixture".to_owned(),
                 features: Vec::new(),
+                no_default_features: false,
                 cfg: Vec::new(),
                 target_triple: "x86_64-unknown-linux-gnu".to_owned(),
                 include: Vec::new(),
                 exclude: Vec::new(),
             },
+            effective_features: Vec::new(),
             modules: Vec::new(),
             module_declarations: Vec::new(),
             dependencies: Vec::new(),
@@ -598,6 +612,7 @@ mod tests {
         let result = ValidationResult {
             graph: ObservedDependencyGraph {
                 analysis_context: empty.analysis_context,
+                effective_features: Vec::new(),
                 modules: Vec::new(),
                 module_declarations: Vec::new(),
                 dependencies: Vec::new(),
@@ -646,11 +661,13 @@ mod tests {
                 package: "fixture".to_owned(),
                 compilation_target: "bin:fixture".to_owned(),
                 features: Vec::new(),
+                no_default_features: false,
                 cfg: Vec::new(),
                 target_triple: "x86_64-unknown-linux-gnu".to_owned(),
                 include: Vec::new(),
                 exclude: Vec::new(),
             },
+            effective_features: Vec::new(),
             modules: Vec::new(),
             module_declarations: Vec::new(),
             dependencies: Vec::new(),

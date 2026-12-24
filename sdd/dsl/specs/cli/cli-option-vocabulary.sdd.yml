@@ -49,13 +49,22 @@ options:
     long: --feature
     kind: value
     value_name: FEATURE
-    summary: 解析で有効にするCargo feature
+    summary: defaultに加えて解析で有効にするCargo feature
+    detail_lines:
+      - 選択packageのmanifestにあるfeature（optional dependencyの暗黙のfeatureを含む）と、宣言済みdependencyのdependency/feature形式だけを受理する。
+      - 連鎖して有効になるfeatureを含む。dependency側のfeatureと、他packageとの統合は解決しない。
     repeatable: true
+  - id: no-default-features
+    long: --no-default-features
+    kind: flag
+    summary: default featureを自動で有効にしない
   - id: cfg
     long: --cfg
     kind: value
     value_name: CFG
     summary: 解析で有効にするRust cfg条件
+    detail_lines:
+      - feature条件はsourceのcfgだけに効き、Cargo featureは有効にならない。
     repeatable: true
   - id: include
     long: --include

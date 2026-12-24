@@ -448,11 +448,13 @@ mod tests {
                 package: "fixture".to_owned(),
                 compilation_target: "bin:fixture".to_owned(),
                 features: Vec::new(),
+                no_default_features: false,
                 cfg: Vec::new(),
                 target_triple: "x86_64-unknown-linux-gnu".to_owned(),
                 include: Vec::new(),
                 exclude: Vec::new(),
             },
+            effective_features: Vec::new(),
             modules: vec![
                 LogicalModule {
                     id: source.to_owned(),

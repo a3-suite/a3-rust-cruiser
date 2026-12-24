@@ -31,12 +31,12 @@ JSONレポートが大きく、全文を出力として扱うと切り詰めら�
 
 ## 問題・エラー時の切り分け
 
-最初に、実行コマンド、終了コード、`decision`、標準エラー、JSONの `analysis_issues`、package・target・target triple・feature・cfg・include・excludeを記録する。問題の分類を推測だけで確定せず、次の順で調査する。`analysis_issues`が残る`non-conformant`では、`indeterminate`の行もissue codeに応じて適用する。
+最初に、実行コマンド、終了コード、`decision`、標準エラー、JSONの `analysis_issues`、package・target・target triple・feature（指定値の `features` と、実際に有効な `effective_features`）・cfg・include・excludeを記録する。問題の分類を推測だけで確定せず、次の順で調査する。`analysis_issues`が残る`non-conformant`では、`indeterminate`の行もissue codeに応じて適用する。
 
 | 観測結果 | 先に調べる場所 | 修正候補 |
 | --- | --- | --- |
 | コマンド未検出、version不一致、platform非対応、checksum・PATH・install directoryエラー | 製品READMEの導入手順、実行ファイルのversion・実体・PATH | セットアップまたは実行環境。policy入力は変更しない |
-| 終了コード `3`、policy入力の欠落・形式不正・引数不正 | 指定した入力パス、YAML boundary policy、resolved-implementation-attribution、package/target指定 | 入力定義または実行指定。正しい入力をツールが拒否する場合だけツールの入力検証を修正候補にする |
+| 終了コード `3`、policy入力の欠落・形式不正・引数不正 | 指定した入力パス、YAML boundary policy、resolved-implementation-attribution、package/target指定、`--feature`の名前（packageにない名前は受理されない） | 入力定義または実行指定。正しい入力をツールが拒否する場合だけツールの入力検証を修正候補にする |
 | `non-conformant` と `violations` | 違反のrule ID、依存元・依存先、証拠位置、policyのfrom/to、解決済み帰属 | 依存方向が意図に反するなら対象ソースまたはpolicyを修正し、ruleやowner出力が意図と違うなら各入力のownerを調査する |
 | `indeterminate` と `analysis.unsupported-analysis-context` | target triple、Cargo feature、rustc cfg、target dependency、`analysis_issues`のaffected scope | 実行コンテキストが不足していれば呼び出し側の指定を修正し、指定済みの有効条件をツールが評価できないならツールの解析境界を修正候補にする |
 | `indeterminate` と unsupported macro/name/syntax issue | issue code、reason、affected scope、evidence、`policy_impact`、対象ソースの構文 | 依存を生じないことが契約上証明できる構文ならツールの分類不足を修正候補にし、依存先を変え得る未対応構文は適合へ読み替えず対象ソースまたは解析境界を見直す |
@@ -67,6 +67,7 @@ JSONレポートが大きく、全文を出力として扱うと切り詰めら�
 
 ## 注意
 
+- `effective_features` は、選択したpackageのmanifestと指定から求めたもので、依存先のfeatureや、workspaceの他packageとの統合は含まない。`--cfg 'feature="..."'` はソースのcfgだけに効き、optional依存を有効にしない。
 - `source-union` profile は、対象プロジェクトが非コンパイル経路を含むソース集合の解析を明示的に求める場合だけ使用する。
 - `--policy`と`--resolved-implementation-attribution`は相互排他とする。
 - `--exclude` によって消えた依存は検証対象外であり、依存が存在しないことの証拠にはならない。

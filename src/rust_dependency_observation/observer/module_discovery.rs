@@ -3,6 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use syn::ext::IdentExt;
 use syn::spanned::Spanned;
 use syn::{File, Item};
 
@@ -131,7 +132,8 @@ impl Observer {
                     items: inline_items,
                 };
                 let child_items = inline_file.items.clone();
-                let child_module_directory = parent_module_directory.join(module.ident.to_string());
+                let child_module_directory =
+                    parent_module_directory.join(module.ident.unraw().to_string());
                 let variant = ModuleVariant::new(
                     parent_path.to_path_buf(),
                     child_module_directory.clone(),
@@ -156,10 +158,12 @@ impl Observer {
                     child_items,
                 )?;
             } else {
-                let (flat_path, nested_path) =
-                    module_file_candidates(parent_module_directory, &module.ident.to_string());
+                let (flat_path, nested_path) = module_file_candidates(
+                    parent_module_directory,
+                    &module.ident.unraw().to_string(),
+                );
                 let child_path =
-                    resolve_module_file(parent_module_directory, &module.ident.to_string())
+                    resolve_module_file(parent_module_directory, &module.ident.unraw().to_string())
                         .ok_or_else(|| {
                             let evidence = self.evidence(parent_path, module.ident.span().start());
                             CruiserError::InvalidInput(format!(

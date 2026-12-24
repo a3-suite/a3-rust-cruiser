@@ -439,6 +439,32 @@ fn should_manifest_target_and_dependency_types_are_rejected() {
 }
 
 #[test]
+fn should_features_missing_from_the_package_are_rejected() {
+    // Arrange
+    let fixture = TempFixture::new("missing-features");
+    fixture.write_manifest(
+        "[features]\nknown = [\"dep:hidden\"]\n[dependencies]\nhidden = { version = \"1\", optional = true }\n",
+    );
+    fixture.write("src/main.rs", "fn main() {}\n");
+    fixture.write("policy.yaml", "rules: []\n");
+
+    for feature in [
+        "knwon",
+        "hidden",
+        "dep:hidden",
+        "default",
+        "missing/f",
+        "hidden/f/g",
+    ] {
+        // Act
+        let output = run_check_with(&fixture, "bin", "json", &["--feature", feature]);
+
+        // Assert
+        assert_execution_failure(&output, &format!("does not have feature: {feature}"));
+    }
+}
+
+#[test]
 fn should_malformed_manifest_shapes_fail_before_analysis() {
     // Arrange
     let cases = [

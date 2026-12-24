@@ -249,6 +249,7 @@ mod tests {
             Ok((
                 ObservedDependencyGraph {
                     analysis_context: context,
+                    effective_features: Vec::new(),
                     modules: Vec::new(),
                     module_declarations: Vec::new(),
                     dependencies: Vec::new(),
@@ -273,6 +274,7 @@ mod tests {
             Ok((
                 ObservedDependencyGraph {
                     analysis_context: context,
+                    effective_features: Vec::new(),
                     modules: Vec::new(),
                     module_declarations: Vec::new(),
                     dependencies: Vec::new(),
@@ -296,6 +298,7 @@ mod tests {
             package: "fixture".to_owned(),
             compilation_target: "bin:fixture".to_owned(),
             features: Vec::new(),
+            no_default_features: false,
             cfg: Vec::new(),
             target_triple: "x86_64-unknown-linux-gnu".to_owned(),
             include: Vec::new(),
@@ -332,6 +335,7 @@ mod tests {
             package: "fixture".to_owned(),
             compilation_target: "bin:fixture".to_owned(),
             features: Vec::new(),
+            no_default_features: false,
             cfg: Vec::new(),
             target_triple: "x86_64-unknown-linux-gnu".to_owned(),
             include: Vec::new(),
@@ -376,6 +380,7 @@ mod tests {
             package: "fixture".to_owned(),
             compilation_target: "bin:fixture".to_owned(),
             features: Vec::new(),
+            no_default_features: false,
             cfg: Vec::new(),
             target_triple: "x86_64-unknown-linux-gnu".to_owned(),
             include: Vec::new(),

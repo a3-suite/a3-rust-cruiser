@@ -809,7 +809,7 @@ fn should_required_feature_activates_the_selected_target() {
     // Arrange
     let fixture = TempFixture::new("active-target-feature");
     fixture.write_manifest(
-        "[[bin]]\nname = \"tool\"\npath = \"src/bin/tool.rs\"\nrequired-features = [\"cli\"]\n",
+        "[features]\ncli = []\n[[bin]]\nname = \"tool\"\npath = \"src/bin/tool.rs\"\nrequired-features = [\"cli\"]\n",
     );
     fixture.write("src/bin/tool.rs", "fn main() {}\n");
 
@@ -826,6 +826,232 @@ fn should_required_feature_activates_the_selected_target() {
     assert_eq!(
         report["analysis_context"]["analysis_profile"],
         "compilation"
+    );
+}
+
+/// The expected features and crates are what `cargo build -v` passes to rustc.
+#[test]
+fn should_effective_features_follow_the_rules_of_cargo() {
+    const OPTIONAL: &str = "[dependencies]\nx = { version = \"1\", optional = true }\ny-z = { version = \"1\", optional = true }\n";
+    const OTHER_TARGET: &str =
+        "[target.'cfg(windows)'.dependencies]\nx = { version = \"1\", optional = true }\n";
+    type Texts = &'static [&'static str];
+    let cases: [(&str, &str, Texts, Texts, Texts); 22] = [
+        (
+            "",
+            "[dependencies]\nx = { version = \"1\", optional = true }\n[build-dependencies]\nx = \"1\"\n",
+            &[],
+            &[],
+            &[],
+        ),
+        ("a = []", OPTIONAL, &[], &[], &[]),
+        ("default = []", OPTIONAL, &[], &["default"], &[]),
+        (
+            "default = [\"a\"]\na = [\"b\"]\nb = [\"a\"]",
+            OPTIONAL,
+            &[],
+            &["a", "b", "default"],
+            &[],
+        ),
+        (
+            "default = [\"a\"]\na = [\"b\"]\nb = []",
+            OPTIONAL,
+            &["--no-default-features"],
+            &[],
+            &[],
+        ),
+        (
+            "default = [\"a\"]\na = [\"b\"]\nb = []",
+            OPTIONAL,
+            &["--no-default-features", "--feature", "a"],
+            &["a", "b"],
+            &[],
+        ),
+        (
+            "default = [\"a\"]\na = []",
+            OPTIONAL,
+            &["--no-default-features", "--feature", "default"],
+            &["a", "default"],
+            &[],
+        ),
+        (
+            "default = [\"a-b\"]\na-b = []\na_b = []",
+            OPTIONAL,
+            &[],
+            &["a-b", "default"],
+            &[],
+        ),
+        (
+            "default = [\"x\"]",
+            OPTIONAL,
+            &[],
+            &["default", "x"],
+            &["x"],
+        ),
+        ("default = [\"dep:x\"]", OPTIONAL, &[], &["default"], &["x"]),
+        (
+            "default = [\"x/f\"]",
+            OPTIONAL,
+            &[],
+            &["default", "x"],
+            &["x"],
+        ),
+        (
+            "default = [\"x/f\"]\nother = [\"dep:x\"]",
+            OPTIONAL,
+            &[],
+            &["default"],
+            &["x"],
+        ),
+        (
+            "default = [\"x/f\"]\nx = [\"dep:x\", \"dep:y-z\"]",
+            OPTIONAL,
+            &[],
+            &["default", "x"],
+            &["x", "y_z"],
+        ),
+        ("default = [\"x?/f\"]", OPTIONAL, &[], &["default"], &[]),
+        ("", OPTIONAL, &["--feature", "x/f"], &["x"], &["x"]),
+        ("", OPTIONAL, &["--feature", "x?/f"], &[], &[]),
+        ("", OPTIONAL, &["--feature", "y-z"], &["y-z"], &["y_z"]),
+        (
+            "default = [\"x/f\"]\nx = [\"dep:y-z\"]",
+            "[dependencies]\nx = \"1\"\ny-z = { version = \"1\", optional = true }\n",
+            &[],
+            &["default"],
+            &["x"],
+        ),
+        (
+            "default = [\"x\"]",
+            OTHER_TARGET,
+            &[],
+            &["default", "x"],
+            &[],
+        ),
+        ("default = [\"x/f\"]", OTHER_TARGET, &[], &["default"], &[]),
+        (
+            "default = [\"a\"]\na = []",
+            "[target.'cfg(feature = \"a\")'.dependencies]\nx = \"1\"\n",
+            &[],
+            &["a", "default"],
+            &[],
+        ),
+        (
+            "",
+            "[target.'cfg(not(feature = \"a\"))'.dependencies]\nx = \"1\"\n",
+            &["--cfg", "feature=\"a\""],
+            &[],
+            &["x"],
+        ),
+    ];
+    for (features, dependencies, options, expected_features, expected_crates) in cases {
+        // Arrange
+        let fixture = TempFixture::new("effective-features");
+        fixture.write_manifest(&format!("[features]\n{features}\n{dependencies}"));
+        fixture.write("src/main.rs", "use x;\nuse y_z;\nfn main() {}\n");
+        fixture.write("policy.yaml", "rules: []\n");
+
+        // Act
+        let report = completed_json(&run_check_with(&fixture, "bin", "json", options), 0);
+
+        // Assert
+        let case = format!("{features} | {dependencies} | {options:?}");
+        assert_eq!(
+            report["analysis_context"]["effective_features"],
+            serde_json::json!(expected_features),
+            "{case}"
+        );
+        let crates = dependency_targets(&report)
+            .into_iter()
+            .map(|(_, target, _)| target)
+            .collect::<Vec<_>>();
+        assert_eq!(crates, expected_crates, "{case}");
+    }
+}
+
+#[test]
+fn should_source_enabled_by_default_features_is_observed() {
+    // Arrange
+    let fixture = TempFixture::new("default-feature-source");
+    fixture.write_manifest("[features]\ndefault = [\"a\"]\na = [\"b\"]\nb = []\n");
+    fixture.write(
+        "src/main.rs",
+        "mod dep { pub fn run() {} }\n#[cfg(feature = \"b\")]\nmod on { fn f() { crate::dep::run(); } }\n#[cfg(not(feature = \"b\"))]\nmod off { fn f() { crate::dep::run(); } }\nfn main() {}\n",
+    );
+    fixture.write("policy.yaml", "rules: []\n");
+    let cases: [(&[&str], &str, &[&str]); 4] = [
+        (&[], "false", &["crate::on"]),
+        (&["--no-default-features"], "true", &["crate::off"]),
+        (
+            &["--no-default-features", "--cfg", "feature=\"b\""],
+            "true",
+            &["crate::on"],
+        ),
+        (
+            &[
+                "--no-default-features",
+                "--analysis-profile",
+                "source-union",
+            ],
+            "true",
+            &["crate::off", "crate::on"],
+        ),
+    ];
+
+    for (options, no_default_features, sources) in cases {
+        // Act
+        let report = completed_json(&run_check_with(&fixture, "bin", "json", options), 0);
+        let text = completed_text(&run_check_with(&fixture, "bin", "text", options), 0);
+
+        // Assert
+        let observed = dependency_targets(&report)
+            .into_iter()
+            .map(|(source, _, _)| source)
+            .collect::<Vec<_>>();
+        assert_eq!(observed, sources, "{options:?}");
+        assert_eq!(
+            report["analysis_context"]["no_default_features"].to_string(),
+            no_default_features
+        );
+        let effective = if no_default_features == "false" {
+            "\n  - a\n  - b\n  - default"
+        } else {
+            ""
+        };
+        assert!(
+            text.contains(&format!(
+                "\nno_default_features: {no_default_features}\neffective_features:{effective}\ncfg:"
+            )),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn should_raw_identifier_modules_are_read_from_files_without_the_prefix() {
+    // Arrange
+    let fixture = TempFixture::new("raw-module-file");
+    fixture.write(
+        "src/main.rs",
+        "mod r#async;\nmod r#type;\nmod r#in { pub mod r#dyn; }\nfn main() {}\n",
+    );
+    fixture.write("src/async.rs", "mod inner;\n");
+    fixture.write("src/async/inner.rs", "use crate::r#in::r#dyn;\n");
+    fixture.write("src/type/mod.rs", "");
+    fixture.write("src/in/dyn.rs", "");
+    fixture.write("policy.yaml", "rules: []\n");
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert_eq!(
+        dependency_targets(&report),
+        [(
+            "crate::r#async::inner",
+            "crate::r#in::r#dyn",
+            "internal-module"
+        )]
     );
 }
 

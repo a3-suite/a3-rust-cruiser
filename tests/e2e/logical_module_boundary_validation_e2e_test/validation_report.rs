@@ -2523,6 +2523,59 @@ fn should_missing_target_required_feature_is_indeterminate() {
 }
 
 #[test]
+fn should_required_features_use_the_effective_features() {
+    // Arrange
+    let inactive = |names: &str| {
+        vec![format!(
+            "target bin:tool requires inactive features: {names}"
+        )]
+    };
+    let undetermined = |names: &str| {
+        vec![format!(
+            "target bin:tool requires features that depend on the manifest of a dependency: {names}"
+        )]
+    };
+    let cases = [
+        ("a", "", vec![]),
+        ("a", "--no-default-features", inactive("a")),
+        ("missing", "", inactive("missing")),
+        ("plain/listed", "", vec![]),
+        ("plain/other", "", undetermined("plain/other")),
+        ("opt/f", "", inactive("opt/f")),
+        ("opt/f", "--feature=opt/f", vec![]),
+        ("opt/f", "--feature=weak", inactive("opt/f")),
+        ("opt/f", "--feature=both", vec![]),
+        ("opt/g", "--feature=both", undetermined("opt/g")),
+        ("dual/d", "", undetermined("dual/d")),
+        ("dual/d", "--feature=dual", vec![]),
+    ];
+    for (required, option, expected) in cases {
+        let fixture = policy_sensitive_fixture("effective-required-features");
+        fixture.write_manifest(&format!(
+            "[features]\ndefault = [\"a\"]\na = []\nweak = [\"opt?/f\"]\nboth = [\"opt?/f\", \"opt\"]\n[dependencies]\nplain = {{ version = \"1\", features = [\"listed\"] }}\nopt = {{ version = \"1\", optional = true }}\ndual = {{ version = \"1\", optional = true, features = [\"d\"] }}\n[build-dependencies]\ndual = \"1\"\n[[bin]]\nname = \"tool\"\npath = \"src/main.rs\"\nrequired-features = [\"{required}\"]\n"
+        ));
+        fixture.write("src/main.rs", "fn main() {}\n");
+        let options = option
+            .split('=')
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>();
+
+        // Act
+        let output = run_check_with(&fixture, "bin:tool", "json", &options);
+
+        // Assert
+        let report = completed_json(&output, if expected.is_empty() { 0 } else { 2 });
+        let reasons = report["analysis_issues"]
+            .as_array()
+            .expect("issues array")
+            .iter()
+            .map(|issue| issue["reason"].as_str().expect("reason").to_owned())
+            .collect::<Vec<_>>();
+        assert_eq!(reasons, expected, "{required} {option}");
+    }
+}
+
+#[test]
 fn should_dev_dependency_is_unavailable_to_binary_target() {
     // Arrange
     let fixture = policy_sensitive_fixture("binary-target-dependencies");
@@ -2946,6 +2999,7 @@ fn should_rule_for_another_dependency_kind_has_no_policy_impact() {
 fn should_text_report_escapes_line_breaking_characters_in_values() {
     // Arrange
     let fixture = dependency_fixture("text-line-breaks", "domain");
+    fixture.write_manifest("[features]\n\"b\\rdecision: x\" = []\n");
     fixture.write(
         "policy.yaml",
         "rules:\n  - id: typo\n    kind: forbidden\n    severity: error\n    from: [\"crate::a\\ndecision: x\"]\n    to: ['crate::domain']\n",

@@ -16,6 +16,7 @@ struct CheckArgs {
     target_triple: String,
     analysis_profile: AnalysisProfile,
     features: Vec<String>,
+    no_default_features: bool,
     cfg: Vec<String>,
     include: Vec<String>,
     exclude: Vec<String>,
@@ -79,6 +80,7 @@ where
         package: check.package,
         compilation_target: check.target,
         features: sorted_unique(check.features),
+        no_default_features: check.no_default_features,
         cfg: sorted_unique(check.cfg),
         target_triple: check.target_triple,
         include: check.include,
@@ -135,6 +137,7 @@ fn parse_check_args(args: &[String]) -> Result<CheckArgs> {
     let mut target_triple = None;
     let mut analysis_profile = AnalysisProfile::Compilation;
     let mut features = Vec::new();
+    let mut no_default_features = false;
     let mut cfg = Vec::new();
     let mut include = Vec::new();
     let mut exclude = Vec::new();
@@ -169,6 +172,7 @@ fn parse_check_args(args: &[String]) -> Result<CheckArgs> {
                 };
             }
             "--feature" => features.push(takes_value(option, &mut index)?),
+            "--no-default-features" => no_default_features = true,
             "--cfg" => cfg.push(takes_value(option, &mut index)?),
             "--include" => include.push(takes_value(option, &mut index)?),
             "--exclude" => exclude.push(takes_value(option, &mut index)?),
@@ -202,6 +206,7 @@ fn parse_check_args(args: &[String]) -> Result<CheckArgs> {
             .ok_or_else(|| CruiserError::InvalidInput("--target-triple is required".to_owned()))?,
         analysis_profile,
         features,
+        no_default_features,
         cfg,
         include,
         exclude,
@@ -239,7 +244,7 @@ fn sorted_unique(mut values: Vec<String>) -> Vec<String> {
 }
 
 fn usage() -> &'static str {
-    "Usage: a3-rust-cruiser check <PROJECT_ROOT> (--policy <BOUNDARY_POLICY_PATH> | --resolved-implementation-attribution <RESOLVED_IMPLEMENTATION_ATTRIBUTION_PATH>) --package <PACKAGE> --target <TARGET> --target-triple <TARGET_TRIPLE> [--analysis-profile <compilation|source-union>] [--feature <FEATURE>]... [--cfg <CFG>]... [--include <MODULE_PATTERN>]... [--exclude <MODULE_PATTERN>]... [--format <text|json>]"
+    "Usage: a3-rust-cruiser check <PROJECT_ROOT> (--policy <BOUNDARY_POLICY_PATH> | --resolved-implementation-attribution <RESOLVED_IMPLEMENTATION_ATTRIBUTION_PATH>) --package <PACKAGE> --target <TARGET> --target-triple <TARGET_TRIPLE> [--analysis-profile <compilation|source-union>] [--feature <FEATURE>]... [--no-default-features] [--cfg <CFG>]... [--include <MODULE_PATTERN>]... [--exclude <MODULE_PATTERN>]... [--format <text|json>]"
 }
 
 fn root_help() -> &'static str {
@@ -247,7 +252,7 @@ fn root_help() -> &'static str {
 }
 
 fn check_help() -> &'static str {
-    "Usage: a3-rust-cruiser check <PROJECT_ROOT> (--policy <BOUNDARY_POLICY_PATH> | --resolved-implementation-attribution <RESOLVED_IMPLEMENTATION_ATTRIBUTION_PATH>) --package <PACKAGE> --target <TARGET> --target-triple <TARGET_TRIPLE> [--analysis-profile <compilation|source-union>] [--feature <FEATURE>]... [--cfg <CFG>]... [--include <MODULE_PATTERN>]... [--exclude <MODULE_PATTERN>]... [--format <text|json>]\n\nAnalysis input:\n  -p, --policy <BOUNDARY_POLICY_PATH>\n      --resolved-implementation-attribution <RESOLVED_IMPLEMENTATION_ATTRIBUTION_PATH>\n      --package <PACKAGE>\n      --target <TARGET>\n      --target-triple <TARGET_TRIPLE>\n      --analysis-profile <compilation|source-union>\n          Default: compilation. source-union observes dependencies in all cfg branches written in source; dependencies generated only by macro or attribute expansion are out of scope\n      --feature <FEATURE>\n      --cfg <CFG>\n      --include <MODULE_PATTERN>\n      --exclude <MODULE_PATTERN>\n\nOutput:\n  -f, --format <text|json>\n          Default: text\n\nOptions:\n  -h, --help  Print help"
+    "Usage: a3-rust-cruiser check <PROJECT_ROOT> (--policy <BOUNDARY_POLICY_PATH> | --resolved-implementation-attribution <RESOLVED_IMPLEMENTATION_ATTRIBUTION_PATH>) --package <PACKAGE> --target <TARGET> --target-triple <TARGET_TRIPLE> [--analysis-profile <compilation|source-union>] [--feature <FEATURE>]... [--no-default-features] [--cfg <CFG>]... [--include <MODULE_PATTERN>]... [--exclude <MODULE_PATTERN>]... [--format <text|json>]\n\nAnalysis input:\n  -p, --policy <BOUNDARY_POLICY_PATH>\n      --resolved-implementation-attribution <RESOLVED_IMPLEMENTATION_ATTRIBUTION_PATH>\n      --package <PACKAGE>\n      --target <TARGET>\n      --target-triple <TARGET_TRIPLE>\n      --analysis-profile <compilation|source-union>\n          Default: compilation. source-union observes dependencies in all cfg branches written in source; dependencies generated only by macro or attribute expansion are out of scope\n      --feature <FEATURE>\n          Feature of the package to enable in addition to default. Features that it enables in turn are included; features of dependencies and unification with other packages are not resolved\n      --no-default-features\n          Do not enable the default feature\n      --cfg <CFG>\n          rustc cfg to set. feature=\"...\" applies to source only and does not enable a Cargo feature\n      --include <MODULE_PATTERN>\n      --exclude <MODULE_PATTERN>\n\nOutput:\n  -f, --format <text|json>\n          Default: text\n\nOptions:\n  -h, --help  Print help"
 }
 
 #[cfg(test)]

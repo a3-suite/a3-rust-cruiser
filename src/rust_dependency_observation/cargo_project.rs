@@ -8,6 +8,7 @@ use crate::boundary_validation::{
     AnalysisContext, AnalysisIssue, AnalysisProfile, CruiserError, Result,
 };
 
+use super::cargo_features::{ActiveFeatures, FeatureState, is_optional};
 use super::cfg_context::{CfgContext, CfgDecision};
 
 pub(super) fn load_manifest(project_root: &Path) -> Result<toml::Value> {
@@ -99,9 +100,8 @@ pub(super) fn declared_external_crates(
     manifest: &toml::Value,
     context: &AnalysisContext,
     cfg_context: &CfgContext,
+    active_features: &ActiveFeatures,
 ) -> Result<(BTreeSet<String>, BTreeSet<String>)> {
-    validate_manifest_dependency_shapes(manifest)?;
-    let active_features = active_features(manifest, &context.features)?;
     let mut crates = BTreeSet::new();
     let mut context_dependent = BTreeSet::new();
     let mut source_union_candidates = BTreeSet::new();
@@ -109,7 +109,7 @@ pub(super) fn declared_external_crates(
     for section in sections {
         collect_dependency_names(
             manifest_table(manifest.get(*section), section)?,
-            Some(&active_features),
+            Some(active_features),
             &mut crates,
             &mut context_dependent,
         )?;
@@ -127,7 +127,7 @@ pub(super) fn declared_external_crates(
                             target.get(*section),
                             &format!("target.{selector}.{section}"),
                         )?,
-                        Some(&active_features),
+                        Some(active_features),
                         &mut crates,
                         &mut context_dependent,
                     )?;
@@ -143,7 +143,7 @@ pub(super) fn declared_external_crates(
                         target,
                         selector,
                         sections,
-                        Some(&active_features),
+                        Some(active_features),
                         &mut crates,
                     )?,
                     CfgDecision::Inactive => {}
@@ -179,73 +179,18 @@ fn linked_dependency_sections(compilation_target: &str) -> &'static [&'static st
     }
 }
 
-fn active_features(manifest: &toml::Value, requested: &[String]) -> Result<BTreeSet<String>> {
-    let feature_table = manifest_table(manifest.get("features"), "features")?;
-    let mut active = requested.iter().cloned().collect::<BTreeSet<_>>();
-    if feature_table.is_some_and(|features| features.contains_key("default")) {
-        active.insert("default".to_owned());
-    }
-    let mut pending = active.iter().cloned().collect::<Vec<_>>();
-    while let Some(feature) = pending.pop() {
-        let Some(entries) = feature_table.and_then(|features| features.get(&feature)) else {
-            continue;
-        };
-        let entries = entries.as_array().ok_or_else(|| {
-            CruiserError::InvalidInput(format!("Cargo.toml feature {feature} must be an array"))
-        })?;
-        for entry in entries {
-            let entry = entry.as_str().ok_or_else(|| {
-                CruiserError::InvalidInput(format!(
-                    "Cargo.toml feature {feature} entries must be text"
-                ))
-            })?;
-            let local = entry
-                .strip_prefix("dep:")
-                .or_else(|| {
-                    entry
-                        .split_once('/')
-                        .map(|(name, _)| name.trim_end_matches('?'))
-                })
-                .unwrap_or(entry);
-            if active.insert(entry.to_owned()) {
-                pending.push(entry.to_owned());
-            }
-            active.insert(local.to_owned());
-            active.insert(local.replace('-', "_"));
-        }
-    }
-    Ok(active)
-}
-
 fn collect_dependency_names(
     table: Option<&toml::value::Table>,
-    active_features: Option<&BTreeSet<String>>,
+    active_features: Option<&ActiveFeatures>,
     active: &mut BTreeSet<String>,
     context_dependent: &mut BTreeSet<String>,
 ) -> Result<()> {
     let Some(table) = table else { return Ok(()) };
     for (name, declaration) in table {
-        if !(declaration.is_str() || declaration.is_table()) {
-            return Err(CruiserError::InvalidInput(format!(
-                "dependency {name} must be a version string or table"
-            )));
-        }
         let normalized = name.replace('-', "_");
-        let optional = match declaration
-            .as_table()
-            .and_then(|value| value.get("optional"))
-        {
-            Some(value) => value.as_bool().ok_or_else(|| {
-                CruiserError::InvalidInput(format!("dependency {name}.optional must be a boolean"))
-            })?,
-            None => false,
-        };
-        let feature_active = active_features.is_some_and(|features| {
-            features.contains(name)
-                || features.contains(&normalized)
-                || features.contains(&format!("dep:{name}"))
-                || features.contains(&format!("dep:{normalized}"))
-        });
+        let optional = is_optional(name, declaration)?;
+        let feature_active =
+            active_features.is_some_and(|features| features.enables_dependency(name));
         if optional && !feature_active {
             context_dependent.insert(normalized);
         } else {
@@ -275,7 +220,7 @@ fn collect_runtime_dependency_names(
     target: &toml::value::Table,
     selector: &str,
     sections: &[&str],
-    active_features: Option<&BTreeSet<String>>,
+    active_features: Option<&ActiveFeatures>,
     names: &mut BTreeSet<String>,
 ) -> Result<()> {
     for section in sections {
@@ -294,7 +239,7 @@ fn collect_runtime_dependency_names(
     Ok(())
 }
 
-fn manifest_table<'a>(
+pub(super) fn manifest_table<'a>(
     value: Option<&'a toml::Value>,
     name: &str,
 ) -> Result<Option<&'a toml::value::Table>> {
@@ -313,33 +258,43 @@ fn target_table<'a>(selector: &str, target: &'a toml::Value) -> Result<&'a toml:
     })
 }
 
-fn validate_manifest_dependency_shapes(manifest: &toml::Value) -> Result<()> {
-    for section in ["dependencies", "dev-dependencies", "build-dependencies"] {
-        let mut active = BTreeSet::new();
-        let mut conditional = BTreeSet::new();
-        collect_dependency_names(
-            manifest_table(manifest.get(section), section)?,
-            None,
-            &mut active,
-            &mut conditional,
-        )?;
+/// Every dependency table of the manifest, with the selector of the `target` table it is under.
+pub(super) fn all_dependency_tables(
+    manifest: &toml::Value,
+) -> Result<Vec<(Option<&str>, &toml::value::Table)>> {
+    const SECTIONS: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
+    let mut tables = Vec::new();
+    for section in SECTIONS {
+        if let Some(table) = manifest_table(manifest.get(section), section)? {
+            tables.push((None, table));
+        }
     }
-    let Some(targets) = manifest_table(manifest.get("target"), "target")? else {
-        return Ok(());
-    };
-    for (selector, target) in targets {
+    for (selector, target) in manifest_table(manifest.get("target"), "target")?
+        .into_iter()
+        .flatten()
+    {
         let target = target_table(selector, target)?;
-        let mut names = BTreeSet::new();
-        collect_all_dependency_names(target, selector, &mut names)?;
+        for section in SECTIONS {
+            let name = format!("target.{selector}.{section}");
+            if let Some(table) = manifest_table(target.get(section), &name)? {
+                tables.push((Some(selector.as_str()), table));
+            }
+        }
     }
-    Ok(())
+    for (name, declaration) in tables.iter().flat_map(|(_, table)| table.iter()) {
+        if !(declaration.is_str() || declaration.is_table()) {
+            return Err(CruiserError::InvalidInput(format!(
+                "dependency {name} must be a version string or table"
+            )));
+        }
+    }
+    Ok(tables)
 }
 
-pub(super) fn target_entry(
-    project_root: &Path,
+pub(super) fn validate_selected_package(
     manifest: &toml::Value,
     context: &AnalysisContext,
-) -> Result<(PathBuf, Vec<AnalysisIssue>)> {
+) -> Result<()> {
     validate_manifest_target_shapes(manifest)?;
     let manifest_package = manifest
         .get("package")
@@ -354,6 +309,15 @@ pub(super) fn target_entry(
             context.package
         )));
     }
+    Ok(())
+}
+
+pub(super) fn target_entry(
+    project_root: &Path,
+    manifest: &toml::Value,
+    context: &AnalysisContext,
+    active_features: &ActiveFeatures,
+) -> Result<(PathBuf, Vec<AnalysisIssue>)> {
     let target = context.compilation_target.as_str();
     let (target_kind, target_name) = target.split_once(':').unwrap_or((target, ""));
     let mut issues = Vec::new();
@@ -372,8 +336,8 @@ pub(super) fn target_entry(
                 manifest,
                 target_kind,
                 target_name,
-                manifest_package,
                 context,
+                active_features,
                 &mut issues,
             )?
         }
@@ -415,13 +379,13 @@ fn resolve_named_target(
     manifest: &toml::Value,
     kind: &str,
     name: &str,
-    package: &str,
     context: &AnalysisContext,
+    active_features: &ActiveFeatures,
     issues: &mut Vec<AnalysisIssue>,
 ) -> Result<PathBuf> {
     let explicit = explicit_target(manifest, kind, name);
     if let Some(target) = explicit {
-        collect_required_feature_issue(target, context, issues)?;
+        collect_required_feature_issues(target, context, active_features, issues)?;
         if let Some(path) = target.get("path").and_then(toml::Value::as_str) {
             return Ok(project_root.join(path));
         }
@@ -431,7 +395,7 @@ fn resolve_named_target(
         )));
     }
 
-    let candidates = conventional_target_paths(project_root, kind, name, package);
+    let candidates = conventional_target_paths(project_root, kind, name, &context.package);
     candidates
         .iter()
         .find(|path| path.is_file())
@@ -461,28 +425,39 @@ fn explicit_target<'a>(
         })
 }
 
-fn collect_required_feature_issue(
+fn collect_required_feature_issues(
     target: &toml::value::Table,
     context: &AnalysisContext,
+    active_features: &ActiveFeatures,
     issues: &mut Vec<AnalysisIssue>,
 ) -> Result<()> {
-    let missing = required_features(target)?
-        .into_iter()
-        .filter(|feature| !context.features.iter().any(|active| active == feature))
-        .collect::<Vec<_>>();
-    if !missing.is_empty() {
-        issues.push(AnalysisIssue::analysis_context_unresolved(
-            "analysis.unsupported-analysis-context",
-            format!(
-                "target {} requires inactive features: {}",
-                context.compilation_target,
-                missing.join(", ")
-            ),
-            context.compilation_target.clone(),
-            None,
-            None,
-            crate::boundary_validation::DependencyKind::ALL.to_vec(),
-        ));
+    let required = required_features(target)?;
+    for (state, problem) in [
+        (FeatureState::Inactive, "requires inactive features"),
+        (
+            FeatureState::Undetermined,
+            "requires features that depend on the manifest of a dependency",
+        ),
+    ] {
+        let unmet = required
+            .iter()
+            .copied()
+            .filter(|feature| active_features.state(feature) == state)
+            .collect::<Vec<_>>();
+        if !unmet.is_empty() {
+            issues.push(AnalysisIssue::analysis_context_unresolved(
+                "analysis.unsupported-analysis-context",
+                format!(
+                    "target {} {problem}: {}",
+                    context.compilation_target,
+                    unmet.join(", ")
+                ),
+                context.compilation_target.clone(),
+                None,
+                None,
+                crate::boundary_validation::DependencyKind::ALL.to_vec(),
+            ));
+        }
     }
     Ok(())
 }

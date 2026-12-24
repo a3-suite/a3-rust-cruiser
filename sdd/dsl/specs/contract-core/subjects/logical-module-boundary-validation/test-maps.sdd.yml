@@ -21,6 +21,25 @@ test_maps:
         guarantees:
           - dependency-edges-present
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_effective_features_follow_the_rules_of_cargo
+        partition: compilation-profile-request
+        guarantees:
+          - effective-features-resolved
+          - compilation-features-applied
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_source_enabled_by_default_features_is_observed
+        partition: compilation-profile-request
+        guarantees:
+          - analysis-context-present
+          - effective-features-resolved
+          - compilation-features-applied
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_raw_identifier_modules_are_read_from_files_without_the_prefix
+        partition: compilation-profile-request
+        guarantees:
+          - logical-modules-present
+          - dependency-edges-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
         symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_aliases_and_multiple_super_segments_are_resolved
         partition: compilation-profile-request
         guarantees:
@@ -237,6 +256,12 @@ test_maps:
           - dependency-kind-supported
           - dependency-target-scope-supported
           - excluded-scopes-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_source_enabled_by_default_features_is_observed
+        partition: source-union-request-present
+        guarantees:
+          - effective-features-resolved
+          - source-union-cfg-branches-observed
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
         symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_source_union_unions_cfg_gated_alias_candidates
         partition: source-union-request-present
@@ -2169,6 +2194,22 @@ test_maps:
           - report-decision-supported
           - report-violations-present
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
+        symbol: logical_module_boundary_validation_e2e_test::validation_report::should_required_features_use_the_effective_features
+        partition: completed-check-request
+        guarantees:
+          - indeterminate-decision
+          - analysis-issues-present
+          - analysis-issue-code-supported
+          - analysis-issue-reason-present
+          - analysis-issue-affected-scope-present
+          - possible-policy-impact-rule-ids-present
+          - analysis-observation-outcome-supported
+          - analysis-policy-impact-outcome-supported
+          - report-serialization-supported
+          - report-ordering-canonical
+          - report-decision-supported
+          - report-violations-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/validation_report.rs
         symbol: logical_module_boundary_validation_e2e_test::validation_report::should_missing_target_required_feature_is_indeterminate
         partition: completed-check-request
         guarantees:
@@ -2322,6 +2363,12 @@ test_maps:
           - execution-failure-writes-stderr-diagnostic
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
         symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_manifest_target_and_dependency_types_are_rejected
+        partition: cli-execution-failure
+        guarantees:
+          - execution-failure-exit-code
+          - execution-failure-writes-stderr-diagnostic
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/cli_outcome.rs
+        symbol: logical_module_boundary_validation_e2e_test::cli_outcome::should_features_missing_from_the_package_are_rejected
         partition: cli-execution-failure
         guarantees:
           - execution-failure-exit-code

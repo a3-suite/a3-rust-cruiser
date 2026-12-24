@@ -3,7 +3,7 @@ use std::{
     path::Path,
 };
 
-use super::super::{cargo_project, cfg_context::CfgContext};
+use super::super::{cargo_features::ActiveFeatures, cargo_project, cfg_context::CfgContext};
 use super::{
     Observer, RustDependencyObserver, crate_index::CrateIndex, macro_expansion, path_resolution,
 };
@@ -34,10 +34,18 @@ fn observe(
     context.cfg.sort();
     context.cfg.dedup();
     let (package_root, manifest) = cargo_project::selected_manifest(project_root, &context)?;
-    let cfg_context = CfgContext::resolve(project_root, &context);
-    let (entry, target_issues) = cargo_project::target_entry(&package_root, &manifest, &context)?;
-    let (mut external_crates, context_dependent_crates) =
-        cargo_project::declared_external_crates(&manifest, &context, &cfg_context)?;
+    cargo_project::validate_selected_package(&manifest, &context)?;
+    let mut cfg_context = CfgContext::resolve(project_root, &context);
+    let active_features = ActiveFeatures::resolve(&manifest, &context, &cfg_context)?;
+    cfg_context.enable_features(active_features.names());
+    let (entry, target_issues) =
+        cargo_project::target_entry(&package_root, &manifest, &context, &active_features)?;
+    let (mut external_crates, context_dependent_crates) = cargo_project::declared_external_crates(
+        &manifest,
+        &context,
+        &cfg_context,
+        &active_features,
+    )?;
     let target_kind = context
         .compilation_target
         .split_once(':')
@@ -137,6 +145,7 @@ fn observe(
 
     let graph = ObservedDependencyGraph {
         analysis_context: context,
+        effective_features: active_features.names().iter().cloned().collect(),
         modules,
         module_declarations: observer.declarations,
         dependencies,

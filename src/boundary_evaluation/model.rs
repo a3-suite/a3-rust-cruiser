@@ -26,6 +26,7 @@ pub struct AnalysisContext {
     pub package: String,
     pub compilation_target: String,
     pub features: Vec<String>,
+    pub no_default_features: bool,
     pub cfg: Vec<String>,
     pub target_triple: String,
     pub include: Vec<String>,
@@ -113,6 +114,8 @@ impl Dependency {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ObservedDependencyGraph {
     pub analysis_context: AnalysisContext,
+    /// The enabled features of the package, from the requested ones and the default.
+    pub effective_features: Vec<String>,
     pub modules: Vec<LogicalModule>,
     pub module_declarations: Vec<ModuleDeclaration>,
     pub dependencies: Vec<Dependency>,
