@@ -10,9 +10,9 @@ use super::super::{
     cfg_context::CfgDecision,
     rust_syntax::{
         declared_external_crate_aliases, declared_item_names, declared_self_crate_aliases,
-        declared_type_names, glob_imports, has_no_implicit_prelude, has_path_attribute,
-        item_attributes, local_macro_bindings, public_glob_imports, public_item_names,
-        public_use_bindings, use_aliases,
+        declared_type_names, declared_value_names, glob_imports, has_no_implicit_prelude,
+        has_path_attribute, item_attributes, local_macro_bindings, public_glob_imports,
+        public_item_names, public_use_bindings, use_aliases,
     },
 };
 use super::{ModuleRecord, ModuleVariant, Observer};
@@ -50,6 +50,7 @@ impl Observer {
             module_directory: module_directory(path),
             declared_items: declared_item_names(&ast, &self.cfg_context),
             declared_type_items: declared_type_names(&ast, &self.cfg_context),
+            declared_value_items: declared_value_names(&ast, &self.cfg_context),
             public_items: public_item_names(&ast, &self.cfg_context),
             public_use_bindings: public_use_bindings(&ast, &self.cfg_context),
             use_aliases: use_aliases(&ast, &self.cfg_context),
@@ -152,6 +153,7 @@ impl Observer {
                     module_directory: child_module_directory.clone(),
                     declared_items: declared_item_names(&inline_file, &self.cfg_context),
                     declared_type_items: declared_type_names(&inline_file, &self.cfg_context),
+                    declared_value_items: declared_value_names(&inline_file, &self.cfg_context),
                     public_items: public_item_names(&inline_file, &self.cfg_context),
                     public_use_bindings: public_use_bindings(&inline_file, &self.cfg_context),
                     use_aliases: use_aliases(&inline_file, &self.cfg_context),

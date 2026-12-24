@@ -51,6 +51,30 @@ test_maps:
           - dependency-edges-present
           - dependency-target-scope-supported
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_direct_import_through_a_reexported_module_keeps_its_target
+        partition: compilation-profile-request
+        guarantees:
+          - dependency-edges-present
+          - dependency-target-scope-supported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_type_reexport_alias_wins_over_an_internal_glob
+        partition: compilation-profile-request
+        guarantees:
+          - dependency-edges-present
+          - dependency-target-scope-supported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_value_generated_by_an_item_macro_keeps_a_type_reexport_ambiguous
+        partition: compilation-profile-request
+        guarantees:
+          - dependency-edges-present
+          - dependency-target-scope-supported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_type_reexport_beside_a_value_in_another_cfg_branch_stays_ambiguous
+        partition: source-union-request-present
+        guarantees:
+          - dependency-edges-present
+          - dependency-target-scope-supported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
         symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_reexport_alias_of_an_uncertain_namespace_keeps_its_target
         partition: source-union-request-present
         guarantees:
@@ -423,6 +447,11 @@ test_maps:
           - invalid-policy-source-exits-with-three
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
         symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_duplicate_scope_dependency_is_rejected
+        partition: invalid-resolved-implementation-attribution-input
+        guarantees:
+          - invalid-policy-source-exits-with-three
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_scope_dependency_on_an_unknown_scope_is_rejected
         partition: invalid-resolved-implementation-attribution-input
         guarantees:
           - invalid-policy-source-exits-with-three

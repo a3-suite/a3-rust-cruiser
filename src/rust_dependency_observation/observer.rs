@@ -31,6 +31,7 @@ struct ModuleVariant {
     ast: File,
     declared_items: BTreeSet<String>,
     declared_type_items: BTreeSet<String>,
+    declared_value_items: BTreeSet<String>,
     public_items: BTreeSet<String>,
     public_use_bindings: Vec<UseBinding>,
     use_aliases: BTreeMap<String, Vec<UseAlias>>,

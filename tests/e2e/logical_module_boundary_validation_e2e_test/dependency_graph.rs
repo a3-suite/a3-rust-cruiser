@@ -1595,6 +1595,7 @@ fn should_value_reexport_alias_does_not_root_a_path_beside_an_external_glob() {
     for reexport in [
         "pub use crate::origin::io;\n",
         "pub use super::origin::io;\n",
+        "mod inner { pub fn io() {} }\npub use inner::io;\n",
     ] {
         // Arrange
         let fixture = TempFixture::new("value-reexport-alias-beside-external-glob");
@@ -1614,6 +1615,13 @@ fn should_value_reexport_alias_does_not_root_a_path_beside_an_external_glob() {
         let report = completed_json(&run_check(&fixture, "json"), 0);
 
         // Assert
+        assert!(dependency_exists(
+            &report,
+            "crate::user",
+            "crate::reexp",
+            "import",
+            "internal-module"
+        ));
         assert!(dependency_exists(
             &report,
             "crate::user",
@@ -1648,6 +1656,11 @@ fn should_reexport_alias_of_an_uncertain_namespace_keeps_its_target() {
         (
             "pub fn io() {}\n",
             "#[cfg(unix)]\npub use crate::facade::io;\n#[cfg(not(unix))]\npub use crate::origin::io;\n",
+        ),
+        // One file declares a type and a function under the same name in different cfg branches.
+        (
+            "#[cfg(unix)]\n#[allow(non_camel_case_types)]\npub struct io {}\n#[cfg(not(unix))]\npub fn io() {}\n",
+            "pub use crate::facade::io;\n",
         ),
     ];
 
@@ -1690,6 +1703,213 @@ fn should_reexport_alias_of_an_uncertain_namespace_keeps_its_target() {
             "internal-module"
         ));
     }
+}
+
+#[test]
+fn should_direct_import_through_a_reexported_module_keeps_its_target() {
+    let cases = [
+        (
+            "src/user.rs",
+            "mod user;\n",
+            "super::facade::inner::io",
+            "crate::user",
+        ),
+        ("src/main.rs", "", "facade::inner::io", "crate"),
+        (
+            "src/user.rs",
+            "mod user;\n",
+            "crate::facade as f;\nuse f::inner::io",
+            "crate::user",
+        ),
+        (
+            "src/user.rs",
+            "mod user;\nextern crate self as k;\n",
+            "crate::value::k;\nuse k::facade::inner::io",
+            "crate::user",
+        ),
+    ];
+
+    for (importer, user_module, import, source) in cases {
+        // Arrange
+        let fixture = TempFixture::new("direct-import-through-reexported-module");
+        let body = format!("use {import};\nuse std::*;\npub fn run() {{ io::stdout(); }}\n");
+        let mut main = format!("mod facade;\nmod origin;\nmod value;\n{user_module}");
+        fixture.write("src/value.rs", "pub fn k() {}\n");
+        if importer == "src/main.rs" {
+            main.push_str(&body);
+        } else {
+            fixture.write(importer, &body);
+        }
+        main.push_str("fn main() {}\n");
+        fixture.write("src/main.rs", &main);
+        fixture.write(
+            "src/facade.rs",
+            "pub(crate) use crate::origin as inner;\npub fn io() {}\n",
+        );
+        fixture.write(
+            "src/origin.rs",
+            "#[allow(non_camel_case_types)]\npub struct io;\nimpl io { pub fn stdout() {} }\n",
+        );
+        fixture.write("policy.yaml", "rules: []\n");
+
+        // Act
+        let report = completed_json(&run_check(&fixture, "json"), 0);
+
+        // Assert
+        assert!(
+            dependency_exists(
+                &report,
+                source,
+                "crate::facade",
+                "path-reference",
+                "internal-module"
+            ),
+            "{import}: {}",
+            report["dependencies"]
+        );
+        assert!(!dependency_exists(
+            &report,
+            source,
+            "std",
+            "path-reference",
+            "external-crate"
+        ));
+    }
+}
+
+#[test]
+fn should_type_reexport_alias_wins_over_an_internal_glob() {
+    // Arrange
+    let fixture = TempFixture::new("type-reexport-beside-internal-glob");
+    fixture.write(
+        "src/main.rs",
+        "mod origin;\nmod other;\nmod reexp;\nmod user;\nfn main() {}\n",
+    );
+    fixture.write(
+        "src/origin.rs",
+        "pub struct Api;\nimpl Api { pub fn make() {} }\n",
+    );
+    fixture.write(
+        "src/other.rs",
+        "pub struct Api;\nimpl Api { pub fn make() {} }\n",
+    );
+    fixture.write("src/reexp.rs", "pub use crate::origin::Api;\n");
+    fixture.write(
+        "src/user.rs",
+        "use crate::reexp::Api;\nuse crate::other::*;\npub fn run() { Api::make(); }\n",
+    );
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: forbid-other\n    kind: forbidden\n    severity: error\n    from: [crate::user]\n    to: [crate::other]\n    dependency_kinds: [path-reference]\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert_eq!(report["analysis_issues"], serde_json::json!([]));
+    assert_eq!(report["decision"], "conformant");
+    assert!(dependency_exists(
+        &report,
+        "crate::user",
+        "crate::reexp",
+        "path-reference",
+        "internal-module"
+    ));
+}
+
+#[test]
+fn should_type_reexport_beside_a_value_in_another_cfg_branch_stays_ambiguous() {
+    // Arrange
+    let fixture = TempFixture::new("cfg-mixed-type-reexport");
+    fixture.write(
+        "src/main.rs",
+        "mod origin;\nmod other;\nmod reexp;\nmod user;\nfn main() {}\n",
+    );
+    fixture.write(
+        "src/origin.rs",
+        "#[cfg(unix)]\npub struct Api {}\n#[cfg(not(unix))]\n#[allow(non_snake_case)]\npub fn Api() {}\n#[cfg(unix)]\nimpl Api { pub fn make() {} }\n",
+    );
+    fixture.write(
+        "src/other.rs",
+        "pub struct Api;\nimpl Api { pub fn make() {} }\n",
+    );
+    fixture.write("src/reexp.rs", "pub use crate::origin::Api;\n");
+    fixture.write(
+        "src/user.rs",
+        "use crate::reexp::Api;\nuse crate::other::*;\npub fn run() { Api::make(); }\n",
+    );
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: forbid-other\n    kind: forbidden\n    severity: error\n    from: [crate::user]\n    to: [crate::other]\n    dependency_kinds: [path-reference]\n",
+    );
+
+    // Act
+    let source_union = completed_json(
+        &run_check_with(
+            &fixture,
+            "bin",
+            "json",
+            &["--analysis-profile", "source-union"],
+        ),
+        1,
+    );
+    // The inactive function does not make the type uncertain in a compilation.
+    let compilation = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    // Without `unix`, the name is only a function there and the glob provides the type.
+    assert!(dependency_exists(
+        &source_union,
+        "crate::user",
+        "crate::other",
+        "path-reference",
+        "internal-module"
+    ));
+    assert_eq!(compilation["analysis_issues"], serde_json::json!([]));
+}
+
+#[test]
+fn should_value_generated_by_an_item_macro_keeps_a_type_reexport_ambiguous() {
+    // Arrange
+    let fixture = TempFixture::new("macro-value-beside-uncertain-type");
+    fixture.write(
+        "src/main.rs",
+        "mod origin;\nmod other;\nmod reexp;\nmod user;\nfn main() {}\n",
+    );
+    fixture.write(
+        "src/origin.rs",
+        "#[cfg(version(\"999.0\"))]\npub struct Api {}\nmacro_rules! value { () => { pub fn Api() {} }; }\nvalue!();\n",
+    );
+    fixture.write(
+        "src/other.rs",
+        "pub struct Api;\nimpl Api { pub fn make() {} }\n",
+    );
+    fixture.write("src/reexp.rs", "pub use crate::origin::Api;\n");
+    fixture.write(
+        "src/user.rs",
+        "use crate::reexp::Api;\nuse crate::other::*;\npub fn run() { Api::make(); }\n",
+    );
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: forbid-other\n    kind: forbidden\n    severity: error\n    from: [crate::user]\n    to: [crate::other]\n    dependency_kinds: [path-reference]\n",
+    );
+
+    // Act
+    let output = run_check(&fixture, "json");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON report");
+
+    // Assert
+    assert!(
+        report["analysis_issues"]
+            .as_array()
+            .expect("analysis issues")
+            .iter()
+            .any(|issue| issue.to_string().contains("crate::other")
+                || issue.to_string().contains("forbid-other")),
+        "{}",
+        report["analysis_issues"]
+    );
 }
 
 #[test]

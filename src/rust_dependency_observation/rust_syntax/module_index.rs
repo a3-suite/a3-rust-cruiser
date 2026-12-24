@@ -106,6 +106,18 @@ pub(crate) fn declared_type_names(file: &File, cfg_context: &CfgContext) -> BTre
         .collect()
 }
 
+/// Names of items declared in the value namespace only.
+pub(crate) fn declared_value_names(file: &File, cfg_context: &CfgContext) -> BTreeSet<String> {
+    file.items
+        .iter()
+        .filter(|item| {
+            matches!(item, Item::Const(_) | Item::Fn(_) | Item::Static(_))
+                && cfg_context.evaluate_attributes(item_attributes(item)) != CfgDecision::Inactive
+        })
+        .filter_map(declared_item_name)
+        .collect()
+}
+
 pub(crate) fn public_item_names(file: &File, cfg_context: &CfgContext) -> BTreeSet<String> {
     file.items
         .iter()

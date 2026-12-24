@@ -132,6 +132,22 @@ fn finalize_inner(content: &str, project_root: &Path) -> Result<LoadedBoundaryPo
             .iter()
             .map(|(from, to)| (from, to)),
     )?;
+    // The owner holds one logical structure per current scope, so these are all the scopes.
+    let current_scopes = attribution
+        .source_provenance
+        .artifacts
+        .iter()
+        .filter(|artifact| artifact.dsl_name == "logical-structure")
+        .filter_map(|artifact| artifact.artifact_identity.axes.get("scope_path"))
+        .collect::<BTreeSet<_>>();
+    if declared_scope_dependencies
+        .iter()
+        .any(|(from, to)| !current_scopes.contains(from) || !current_scopes.contains(to))
+    {
+        return Err(invalid_boundary_policy_input(
+            "resolved scope dependency refers to an unknown scope",
+        ));
+    }
 
     let mut artifacts = attribution
         .source_provenance

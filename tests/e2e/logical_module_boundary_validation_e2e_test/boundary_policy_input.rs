@@ -275,6 +275,10 @@ fn should_invalid_resolved_attribution_is_rejected_before_analysis() {
             "empty-contract-id",
             "scope dependency contract ID must not be empty",
         ),
+        (
+            "empty-contract-refs",
+            "normalized scope dependency requires at least one contract reference",
+        ),
     ];
 
     // Act
@@ -344,6 +348,11 @@ fn should_invalid_resolved_attribution_is_rejected_before_analysis() {
             "empty-contract-id" => valid.replacen(
                 "scope_dependencies: []",
                 "scope_dependencies:\n  - from_scope: fixture\n    to_scope: scope-b\n    contract_refs:\n      - contract_id: ''",
+                1,
+            ),
+            "empty-contract-refs" => valid.replacen(
+                "scope_dependencies: []",
+                "scope_dependencies:\n  - from_scope: fixture\n    to_scope: scope-b\n    contract_refs: []",
                 1,
             ),
             _ => unreachable!("known normalized input case"),
@@ -725,12 +734,15 @@ fn should_cyclic_resolved_dependency_declarations_are_rejected() {
 fn should_duplicate_scope_dependency_is_rejected() {
     // Arrange
     let fixture = TempFixture::new("duplicate-scope-dependency");
-    let valid = resolved_implementation_attribution(&fixture);
+    let valid = with_logical_scopes(
+        &resolved_implementation_attribution(&fixture),
+        &["a", "b", "c"],
+    );
     let declare = |second_provider: &str| {
         valid.replacen(
             "scope_dependencies: []",
             &format!(
-                "scope_dependencies:\n  - from_scope: a\n    to_scope: b\n    contract_refs:\n      - contract_id: contract.a\n  - from_scope: a\n    to_scope: {second_provider}\n    contract_refs:\n      - contract_id: contract.b"
+                "scope_dependencies:\n  - from_scope: a\n    to_scope: b\n    contract_refs:\n      - contract_id: contract.a\n      - contract_id: contract.c\n  - from_scope: a\n    to_scope: {second_provider}\n    contract_refs:\n      - contract_id: contract.b"
             ),
             1,
         )
@@ -746,6 +758,55 @@ fn should_duplicate_scope_dependency_is_rejected() {
 
     // Assert
     assert_execution_failure(&output, "resolved scope dependency entries must be unique");
+}
+
+#[test]
+fn should_scope_dependency_on_an_unknown_scope_is_rejected() {
+    for (from, to) in [("fixture", "missing"), ("missing", "fixture")] {
+        // Arrange
+        let fixture = TempFixture::new("unknown-scope-dependency");
+        // `missing` has a projection only, which does not make it a current scope.
+        let attribution = resolved_implementation_attribution(&fixture).replacen(
+            "    - dsl_name: physical-structure\n",
+            "    - dsl_name: projection\n      version: 2\n      artifact_identity:\n        axes:\n          scope_path: missing\n      sha256: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n    - dsl_name: physical-structure\n",
+            1,
+        );
+        let content = attribution.replacen(
+            "scope_dependencies: []",
+            &format!(
+                "scope_dependencies:\n  - from_scope: {from}\n    to_scope: {to}\n    contract_refs:\n      - contract_id: contract.example"
+            ),
+            1,
+        );
+        fixture.write("resolved-implementation-attribution.sdd.yml", &content);
+        // A broken manifest shows that the declaration is rejected before observation.
+        fixture.write("Cargo.toml", "[package");
+
+        // Act
+        let output = run_resolved_attribution_check(&fixture, &[]);
+
+        // Assert
+        assert_execution_failure(
+            &output,
+            "resolved scope dependency refers to an unknown scope",
+        );
+    }
+}
+
+fn with_logical_scopes(attribution: &str, scopes: &[&str]) -> String {
+    let artifacts: String = scopes
+        .iter()
+        .map(|scope| {
+            format!(
+                "    - dsl_name: logical-structure\n      version: 2\n      artifact_identity:\n        axes:\n          scope_path: {scope}\n      sha256: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n"
+            )
+        })
+        .collect();
+    attribution.replacen(
+        "    - dsl_name: physical-structure\n",
+        &format!("{artifacts}    - dsl_name: physical-structure\n"),
+        1,
+    )
 }
 
 fn assert_provenance_artifacts(report: &Value) {

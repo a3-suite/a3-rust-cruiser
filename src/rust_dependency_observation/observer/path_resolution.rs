@@ -357,6 +357,7 @@ fn resolve_path_inner(
     vec![(external, TargetScope::ExternalCrate)]
 }
 
+#[derive(Clone, Copy, PartialEq)]
 enum AliasNamespace {
     Type,
     Value,
@@ -395,14 +396,112 @@ fn crate_rooted(module: &str, alias: &UseAlias) -> Option<UseAlias> {
     })
 }
 
+/// Rewrites a path that starts at a module visible to the importing one, which `use` also allows.
+fn local_module_rooted(context: &PathResolutionContext<'_>, alias: &UseAlias) -> Option<UseAlias> {
+    let first = alias.path.first()?;
+    if alias.absolute_external || context.aliases.contains_key(first) {
+        return None;
+    }
+    let base = [
+        format!("{}::{first}", context.source_module),
+        format!("crate::{first}"),
+    ]
+    .into_iter()
+    .find(|candidate| context.all_modules.contains(candidate))?;
+    let mut path = base.split("::").map(str::to_owned).collect::<Vec<_>>();
+    path.extend_from_slice(&alias.path[1..]);
+    Some(UseAlias {
+        path,
+        absolute_external: false,
+    })
+}
+
+/// Rewrites a path of `module` that starts at one of its child modules.
+fn child_module_rooted(
+    context: &PathResolutionContext<'_>,
+    module: &str,
+    alias: &UseAlias,
+) -> Option<UseAlias> {
+    let first = alias.path.first()?;
+    if alias.absolute_external || !context.all_modules.contains(&format!("{module}::{first}")) {
+        return None;
+    }
+    let mut path = module.split("::").map(str::to_owned).collect::<Vec<_>>();
+    path.extend_from_slice(&alias.path);
+    Some(UseAlias {
+        path,
+        absolute_external: false,
+    })
+}
+
+/// Records a conclusive namespace, failing when it is unknown or differs from the recorded one.
+fn agrees(found: &mut Option<AliasNamespace>, namespace: AliasNamespace) -> bool {
+    namespace != AliasNamespace::Unknown && *found.get_or_insert(namespace) == namespace
+}
+
+/// Rewrites a path that starts at a self crate alias.
+fn self_crate_rooted(
+    resolver: &PathResolver<'_>,
+    context: &PathResolutionContext<'_>,
+    alias: &UseAlias,
+) -> Option<UseAlias> {
+    let first = alias.path.first()?;
+    if alias.path.len() == 1
+        || !(resolver.self_crate_aliases.contains(first)
+            || context.source_variant.self_crate_aliases.contains(first))
+    {
+        return None;
+    }
+    let mut path = vec!["crate".to_owned()];
+    path.extend_from_slice(&alias.path[1..]);
+    Some(UseAlias {
+        path,
+        absolute_external: false,
+    })
+}
+
 /// The namespace of the item an alias imports, known only for items declared in this crate,
-/// directly or through `crate`, `self` or `super` rooted re-exports.
+/// directly or through re-exports rooted at `crate`, `self`, `super` or a child module.
 fn alias_namespace(
     resolver: &PathResolver<'_>,
     context: &PathResolutionContext<'_>,
     alias: &UseAlias,
     alias_depth: usize,
 ) -> AliasNamespace {
+    if alias_depth > resolver.records.len() {
+        return AliasNamespace::Unknown;
+    }
+    // A path starting at another alias is judged through that alias's targets.
+    if !alias.absolute_external
+        && alias.path.len() > 1
+        // A self crate alias takes precedence over a use alias, as in path resolution.
+        && !resolver.self_crate_aliases.contains(&alias.path[0])
+        && !context.source_variant.self_crate_aliases.contains(&alias.path[0])
+        && let Some(candidates) = context.aliases.get(&alias.path[0])
+        && candidates
+            .iter()
+            .all(|candidate| candidate.path != alias.path[..1])
+    {
+        let mut found = None;
+        for candidate in candidates {
+            let mut path = candidate.path.clone();
+            path.extend_from_slice(&alias.path[1..]);
+            let expanded = UseAlias {
+                path,
+                absolute_external: candidate.absolute_external,
+            };
+            let namespace = alias_namespace(resolver, context, &expanded, alias_depth + 1);
+            if !agrees(&mut found, namespace) {
+                return AliasNamespace::Unknown;
+            }
+        }
+        return found.unwrap_or(AliasNamespace::Unknown);
+    }
+    // A crate-rooted parent lets a truncated resolution be told apart from the named module.
+    let rooted = self_crate_rooted(resolver, context, alias)
+        .or_else(|| crate_rooted(context.source_module, alias))
+        .or_else(|| local_module_rooted(context, alias));
+    let alias = rooted.as_ref().unwrap_or(alias);
     let Some((name, parent)) = alias.path.split_last() else {
         return AliasNamespace::Unknown;
     };
@@ -429,7 +528,16 @@ fn alias_namespace(
                 .iter()
                 .any(|variant| variant.declared_type_items.contains(name))
         {
-            return AliasNamespace::Type;
+            // cfg branches may declare a value alone under the name of a type.
+            return if record
+                .variants
+                .iter()
+                .any(|variant| variant.declared_value_items.contains(name))
+            {
+                AliasNamespace::Unknown
+            } else {
+                AliasNamespace::Type
+            };
         }
         // A glob import there may add a type of the same name beside the declared value: another
         // module exposes only its public globs, and this module's globs are those in scope here.
@@ -456,27 +564,31 @@ fn alias_namespace(
             .filter_map(|variant| variant.use_aliases.get(name))
             .flatten()
             .collect::<Vec<_>>();
-        if reexports.is_empty()
-            && !record
-                .variants
-                .iter()
-                .any(|variant| variant.declared_items.contains(name))
-        {
-            return AliasNamespace::Unknown;
-        }
+        // Declared names include `use` bindings, which are judged by their targets below.
+        let mut found = record
+            .variants
+            .iter()
+            .any(|variant| {
+                variant.declared_items.contains(name) && !variant.use_aliases.contains_key(name)
+            })
+            .then_some(AliasNamespace::Value);
         for reexport in reexports {
-            let Some(rooted) = crate_rooted(&module, reexport) else {
+            let Some(rooted) = crate_rooted(&module, reexport)
+                .or_else(|| child_module_rooted(context, &module, reexport))
+            else {
                 return AliasNamespace::Unknown;
             };
-            // cfg variants may re-export different namespaces, so only a value is conclusive.
-            if !matches!(
-                alias_namespace(resolver, context, &rooted, alias_depth + 1),
-                AliasNamespace::Value
-            ) {
+            // cfg variants may bind different namespaces, so only an agreement is conclusive.
+            let namespace = alias_namespace(resolver, context, &rooted, alias_depth + 1);
+            if !agrees(&mut found, namespace) {
                 return AliasNamespace::Unknown;
             }
         }
-        namespace = AliasNamespace::Value;
+        match found {
+            Some(AliasNamespace::Value) => namespace = AliasNamespace::Value,
+            Some(other) => return other,
+            None => return AliasNamespace::Unknown,
+        }
     }
     namespace
 }

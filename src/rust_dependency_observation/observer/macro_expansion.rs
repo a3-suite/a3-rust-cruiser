@@ -11,11 +11,11 @@ use crate::rust_dependency_observation::{
     cfg_context::{CfgContext, CfgDecision},
     rust_syntax::{
         SupportedItemMacroDefinition, declared_external_crate_aliases, declared_item_names,
-        declared_self_crate_aliases, declared_type_names, expand_supported_expression_macro,
-        expand_supported_item_macro, glob_imports, has_no_implicit_prelude, is_crate_visible,
-        local_macro_bindings, public_glob_imports, public_item_names, public_use_bindings,
-        resolves_to_standard_thread_local, supported_item_macro_definition, syn_path_segments,
-        thread_local_declarations, use_aliases,
+        declared_self_crate_aliases, declared_type_names, declared_value_names,
+        expand_supported_expression_macro, expand_supported_item_macro, glob_imports,
+        has_no_implicit_prelude, is_crate_visible, local_macro_bindings, public_glob_imports,
+        public_item_names, public_use_bindings, resolves_to_standard_thread_local,
+        supported_item_macro_definition, syn_path_segments, thread_local_declarations, use_aliases,
     },
 };
 
@@ -513,6 +513,7 @@ fn generated_item_name(item: &Item) -> Option<String> {
 fn refresh_variant_indexes(variant: &mut ModuleVariant, cfg_context: &CfgContext) {
     variant.declared_items = declared_item_names(&variant.ast, cfg_context);
     variant.declared_type_items = declared_type_names(&variant.ast, cfg_context);
+    variant.declared_value_items = declared_value_names(&variant.ast, cfg_context);
     variant.public_items = public_item_names(&variant.ast, cfg_context);
     variant.public_use_bindings = public_use_bindings(&variant.ast, cfg_context);
     variant.use_aliases = use_aliases(&variant.ast, cfg_context);
