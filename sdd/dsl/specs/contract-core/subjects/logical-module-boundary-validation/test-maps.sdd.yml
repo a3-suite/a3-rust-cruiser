@@ -45,6 +45,18 @@ test_maps:
           - dependency-edges-present
           - dependency-target-scope-supported
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_value_reexport_alias_does_not_root_a_path_beside_an_external_glob
+        partition: compilation-profile-request
+        guarantees:
+          - dependency-edges-present
+          - dependency-target-scope-supported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_reexport_alias_of_an_uncertain_namespace_keeps_its_target
+        partition: source-union-request-present
+        guarantees:
+          - dependency-edges-present
+          - dependency-target-scope-supported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
         symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_supported_compilation_targets_select_their_entry_files
         partition: compilation-profile-request
         guarantees:
@@ -406,6 +418,11 @@ test_maps:
           - cross-component-module-cycle-reported
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
         symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_cyclic_resolved_dependency_declarations_are_rejected
+        partition: invalid-resolved-implementation-attribution-input
+        guarantees:
+          - invalid-policy-source-exits-with-three
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/boundary_policy_input.rs
+        symbol: logical_module_boundary_validation_e2e_test::boundary_policy_input::should_duplicate_scope_dependency_is_rejected
         partition: invalid-resolved-implementation-attribution-input
         guarantees:
           - invalid-policy-source-exits-with-three

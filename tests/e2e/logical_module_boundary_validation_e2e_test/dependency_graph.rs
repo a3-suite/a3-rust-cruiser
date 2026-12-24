@@ -1591,6 +1591,108 @@ fn should_same_module_type_beside_glob_type_keeps_local_resolution() {
 }
 
 #[test]
+fn should_value_reexport_alias_does_not_root_a_path_beside_an_external_glob() {
+    for reexport in [
+        "pub use crate::origin::io;\n",
+        "pub use super::origin::io;\n",
+    ] {
+        // Arrange
+        let fixture = TempFixture::new("value-reexport-alias-beside-external-glob");
+        fixture.write(
+            "src/main.rs",
+            "mod origin;\nmod reexp;\nmod user;\nfn main() { user::run(); }\n",
+        );
+        fixture.write("src/origin.rs", "pub fn io() {}\n");
+        fixture.write("src/reexp.rs", reexport);
+        fixture.write(
+            "src/user.rs",
+            "use crate::reexp::io;\nuse std::*;\npub fn run() { io(); let _ = io::stdout(); }\n",
+        );
+        fixture.write("policy.yaml", "rules: []\n");
+
+        // Act
+        let report = completed_json(&run_check(&fixture, "json"), 0);
+
+        // Assert
+        assert!(dependency_exists(
+            &report,
+            "crate::user",
+            "std",
+            "path-reference",
+            "external-crate"
+        ));
+        assert!(!dependency_exists(
+            &report,
+            "crate::user",
+            "crate::reexp",
+            "path-reference",
+            "internal-module"
+        ));
+    }
+}
+
+#[test]
+fn should_reexport_alias_of_an_uncertain_namespace_keeps_its_target() {
+    let cases = [
+        // `inner` is a re-exported module, so `io` there is the type and not `facade::io`.
+        (
+            "pub(crate) use crate::origin as inner;\npub fn io() {}\n",
+            "pub use crate::facade::inner::io;\n",
+        ),
+        // The same with the re-export named after the module that declares it.
+        (
+            "pub(crate) use crate::origin as facade;\npub fn io() {}\n",
+            "pub use crate::facade::facade::io;\n",
+        ),
+        // The two cfg branches re-export a value and a type under the same name.
+        (
+            "pub fn io() {}\n",
+            "#[cfg(unix)]\npub use crate::facade::io;\n#[cfg(not(unix))]\npub use crate::origin::io;\n",
+        ),
+    ];
+
+    for (facade, reexport) in cases {
+        // Arrange
+        let fixture = TempFixture::new("uncertain-reexport-namespace");
+        fixture.write(
+            "src/main.rs",
+            "mod facade;\nmod origin;\nmod reexp;\nmod user;\nfn main() {}\n",
+        );
+        fixture.write("src/facade.rs", facade);
+        fixture.write(
+            "src/origin.rs",
+            "#[allow(non_camel_case_types)]\npub struct io;\nimpl io { pub fn stdout() {} }\n",
+        );
+        fixture.write("src/reexp.rs", reexport);
+        fixture.write(
+            "src/user.rs",
+            "use crate::reexp::io;\nuse std::*;\npub fn run() { io::stdout(); }\n",
+        );
+        fixture.write("policy.yaml", "rules: []\n");
+
+        // Act
+        let report = completed_json(
+            &run_check_with(
+                &fixture,
+                "bin",
+                "json",
+                &["--analysis-profile", "source-union"],
+            ),
+            0,
+        );
+
+        // Assert
+        assert!(dependency_exists(
+            &report,
+            "crate::user",
+            "crate::reexp",
+            "path-reference",
+            "internal-module"
+        ));
+    }
+}
+
+#[test]
 fn should_include_and_exclude_select_modules_and_edges() {
     // Arrange
     let fixture = TempFixture::new("include-exclude-selection");

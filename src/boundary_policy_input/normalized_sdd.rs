@@ -95,7 +95,6 @@ fn finalize_inner(content: &str, project_root: &Path) -> Result<LoadedBoundaryPo
         }
     }
     let mut declared_scope_dependencies = BTreeSet::new();
-    let mut seen_scope_dependencies = BTreeSet::new();
     for dependency in attribution.scope_dependencies {
         validate_non_empty("scope dependency source", &dependency.from_scope)?;
         validate_non_empty("scope dependency target", &dependency.to_scope)?;
@@ -114,13 +113,11 @@ fn finalize_inner(content: &str, project_root: &Path) -> Result<LoadedBoundaryPo
             }
         }
         let relation = (dependency.from_scope, dependency.to_scope);
-        if !seen_scope_dependencies.insert((relation.0.clone(), relation.1.clone(), contract_refs))
-        {
+        if !declared_scope_dependencies.insert(relation) {
             return Err(invalid_boundary_policy_input(
                 "resolved scope dependency entries must be unique",
             ));
         }
-        declared_scope_dependencies.insert(relation);
     }
 
     validate_acyclic(

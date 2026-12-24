@@ -721,6 +721,33 @@ fn should_cyclic_resolved_dependency_declarations_are_rejected() {
     }
 }
 
+#[test]
+fn should_duplicate_scope_dependency_is_rejected() {
+    // Arrange
+    let fixture = TempFixture::new("duplicate-scope-dependency");
+    let valid = resolved_implementation_attribution(&fixture);
+    let declare = |second_provider: &str| {
+        valid.replacen(
+            "scope_dependencies: []",
+            &format!(
+                "scope_dependencies:\n  - from_scope: a\n    to_scope: b\n    contract_refs:\n      - contract_id: contract.a\n  - from_scope: a\n    to_scope: {second_provider}\n    contract_refs:\n      - contract_id: contract.b"
+            ),
+            1,
+        )
+    };
+    fixture.write("resolved-implementation-attribution.sdd.yml", &declare("c"));
+    completed_json(&run_resolved_attribution_check(&fixture, &[]), 0);
+    fixture.write("resolved-implementation-attribution.sdd.yml", &declare("b"));
+    // A broken manifest shows that the declaration is rejected before observation.
+    fixture.write("Cargo.toml", "[package");
+
+    // Act
+    let output = run_resolved_attribution_check(&fixture, &[]);
+
+    // Assert
+    assert_execution_failure(&output, "resolved scope dependency entries must be unique");
+}
+
 fn assert_provenance_artifacts(report: &Value) {
     let artifacts = report["normalized_sdd_coverage"]["source_provenance"]["artifacts"]
         .as_array()
