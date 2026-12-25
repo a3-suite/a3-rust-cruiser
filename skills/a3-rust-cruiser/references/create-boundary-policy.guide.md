@@ -42,6 +42,7 @@ rules:
 - `allowed`: `from`に一致するモジュールの許可先を`to`で指定する。同じ依存元に適用される複数の`allowed`は許可先の和集合として評価される。
   - `from`と`dependency_kinds`が合う`allowed`が1つもない依存は、許可リストによる制限を受けない。許可先を限定する依存元は、すべて`allowed`の`from`に含める。
   - 外部crateへの依存も評価対象になる。許可する外部crateは、`std`のようなcrate名で`to`に含める。`Cargo.toml`の依存の改名か`extern crate ... as`で別名を付けたcrateは別名で、`use ... as`で別名を付けたcrateは元のcrate名で指定する。いずれも`-`は`_`に置き換える。
+  - `lib`以外のtargetを解析する場合、同じpackageのlibも外部crateとして扱われる。`allowed`と`forbidden`の`to`には、`demo_app`のようにlibのcrate名だけを書く。`crate::application`や`demo_app::application`と書いても、lib内のモジュールには一致しない。
 - `forbidden`: `from`から`to`への依存を禁止する。`allowed`にも一致する場合は`forbidden`を優先する。
 - `circular`: `modules`に一致するモジュール間の循環依存を禁止する。
   - 循環に含まれる依存元と依存先の組ごとに最短の循環を1つ選び、選んだ循環の重複を除いて報告する。すべての循環を列挙するわけではないため、報告された循環を直した後に再実行し、残りがないか確認する。
