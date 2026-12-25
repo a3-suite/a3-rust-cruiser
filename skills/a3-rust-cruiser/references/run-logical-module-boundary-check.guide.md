@@ -19,6 +19,7 @@
 ## 判定基準
 
 - 終了コード `0` / `decision: conformant`: 指定した解析コンテキストでは適合。
+  - `analysis_issues` が残る場合は、適合と併せて報告する。`unable to resolve path` は、`policy_impact.outcome` が `none` でも違反を見逃している可能性がある。依存元がルールの対象に含まれるものは、すべてevidenceの位置の名前が指す先を対象ソースで確かめる。許可されない依存先なら違反の見逃し、確かめられなければ未確認として報告し、どちらも検証完了としない。
 - 終了コード `1` / `decision: non-conformant`: `violations` を根拠に境界違反または循環依存を報告する。
 - 終了コード `2` / `decision: indeterminate`: `analysis_issues` と影響範囲を報告し、適合とは判定しない。
 - 終了コード `3`: 引数、入力、解析、または出力処理のエラーとして標準エラーを報告する。
@@ -30,7 +31,7 @@ JSONレポートが大きく、全文を出力として扱うと切り詰めら�
 
 1. 同じ実行の標準出力（`--format json`）を、作業中に確定した一時パスへ一度だけ保存し、その終了コードを同時に記録する。保存したJSONと終了コードを1組の結果として扱う。
 2. 保存したJSONから、最初に `decision`、`violations` の件数、`analysis_issues` の `code` 別件数と `policy_impact.outcome` 別件数を集計する。
-3. 詳細は、判断に必要な rule ID、issue code、`affected_scope` と代表例だけを同じJSONから取り出す。
+3. 詳細は、判断に必要な rule ID、issue code、`affected_scope` と代表例だけを同じJSONから取り出す。「判定基準」で確認を求める `unable to resolve path` は、代表例に絞らない。
 4. 実行ファイル、入力、解析コンテキストが変わっていない限り、別の集計のために check を再実行しない。
 5. 一部だけを取り出した結果を完全なレポートとして扱わない。判定は「判定基準」に従い、件数だけで `analysis_issues` を無視しない。
 6. 不要になった一時ファイルは、手順1で確定した正確なパスだけを削除する。
@@ -44,6 +45,7 @@ JSONレポートが大きく、全文を出力として扱うと切り詰めら�
 | コマンド未検出、version不一致、platform非対応、checksum・PATH・install directoryエラー | 製品READMEの導入手順、実行ファイルのversion・実体・PATH | セットアップまたは実行環境。policy入力は変更しない |
 | 終了コード `3`、policy入力の欠落・形式不正・引数不正 | 指定した入力パス、YAML boundary policy、resolved-implementation-attribution、package/target指定、`--feature`の名前（packageにない名前は受理されない） | 入力定義または実行指定。正しい入力をツールが拒否する場合だけツールの入力検証を修正候補にする |
 | `non-conformant` と `violations` | 違反のrule ID、依存元・依存先、証拠位置、`circular`の`cycle_path`、policyのfrom/to・modules、解決済み帰属 | 依存方向が意図に反するなら対象ソースまたはpolicyを修正し、ruleやowner出力が意図と違うなら各入力のownerを調査する |
+| `violations` の依存と同じ依存元・位置から、内部モジュールと外部crateの両方への `dependencies` が出ている | 対象ソースのその名前が実際に指す先。globの取り込み元を特定できないと、両方の依存が出ることがある | 違反側の依存先が実際には使われていなければ、ツールを修正候補にする。`decision`は変えずに、誤検出の疑いとその根拠を併せて報告する。通過させるためだけに対象ソースやpolicyを変更しない |
 | `indeterminate` と `analysis.unsupported-analysis-context` | target triple、Cargo feature、rustc cfg、target dependency、`analysis_issues`のaffected scope | 実行コンテキストが不足していれば呼び出し側の指定を修正し、指定済みの有効条件をツールが評価できないならツールの解析境界を修正候補にする |
 | `indeterminate` と unsupported macro/name/syntax issue | issue code、reason、affected scope、evidence、`policy_impact`、対象ソースの構文 | 依存を生じないことが契約上証明できる構文ならツールの分類不足を修正候補にし、依存先を変え得る未対応構文は適合へ読み替えず対象ソースまたは解析境界を見直す |
 | `indeterminate` と `analysis.normalized-attribution-unresolved` | `normalized_sdd_coverage`の`unresolved_modules`にあるreasonと観測ファイル、resolved-implementation-attributionの帰属 | 帰属の不足・競合はowner側で解消して再生成し、入力ファイルは編集しない。reasonがソースの未観測を示す場合は対象ソースと実行指定を確認し、どちらも正しければツールを修正候補にする |
@@ -67,9 +69,9 @@ JSONレポートが大きく、全文を出力として扱うと切り詰めら�
 - 実行した解析コンテキストを package、target、target triple、analysis profile とともに示す。
 - 使用したpolicy入力をYAMLまたはresolved-implementation-attributionとして示す。resolved-implementation-attribution入力ではowner生成済み一時出力のパスとcoverage結果を示す。
 - `non-conformant` では rule ID、依存元、依存先、根拠位置を示す。`circular` では `cycle_path` も示す。
-- `indeterminate` と、`analysis_issues` が残る `non-conformant` では、analysis issue code、理由、影響範囲を示す。
+- `analysis_issues` が残る場合は、`decision` にかかわらず、analysis issue code、理由、影響範囲を示す。
 - 問題やエラーがある場合は、原因分類、調査先、修正対象、再検証方法を示す。
-- 検証全体の結論を示す。対象としたすべての解析コンテキストが `conformant` の場合だけ、検証完了と報告する。
+- 検証全体の結論を示す。対象としたすべての解析コンテキストが `conformant` で、「判定基準」で求める `unable to resolve path` の確認に違反の見逃しと未確認がない場合だけ、検証完了と報告する。
 
 ## 注意
 
