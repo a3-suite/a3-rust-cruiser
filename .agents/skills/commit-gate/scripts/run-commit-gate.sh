@@ -78,11 +78,31 @@ if [[ "$resolved_git_root" != "$repo_root" ]]; then
   exit 2
 fi
 
+temporary_root="$(mktemp -d "${TMPDIR:-/tmp}/a3-rust-cruiser-commit-gate.XXXXXX")" || {
+  echo "Failed to create a temporary root" >&2
+  exit 2
+}
+
+# write-tree rewrites the index file even when its content is unchanged, which makes a
+# concurrent commit security gate report a change, so run it on a copy.
+write_staged_tree() {
+  local index_path
+  local index_copy="$temporary_root/current.index"
+  index_path="$(git -C "$repo_root" rev-parse --path-format=absolute --git-path index)" || return 1
+  # Reading a copy does not take the index lock, so stop explicitly while an update is in progress.
+  if [[ -e "$index_path.lock" ]]; then
+    echo "The index is locked by another Git process" >&2
+    return 1
+  fi
+  cp "$index_path" "$index_copy" || return 1
+  GIT_INDEX_FILE="$index_copy" git -C "$repo_root" write-tree
+}
+
 head_tree="$(git -C "$repo_root" rev-parse 'HEAD^{tree}' 2>/dev/null)" || {
   echo "Failed to resolve the HEAD tree" >&2
   exit 2
 }
-staged_tree="$(git -C "$repo_root" write-tree)" || {
+staged_tree="$(write_staged_tree)" || {
   echo "Failed to capture the staged tree" >&2
   exit 2
 }
@@ -100,10 +120,6 @@ if [[ "$staged_tree" == "$head_tree" ]]; then
   merge_keeps_head_tree="true"
 fi
 
-temporary_root="$(mktemp -d "${TMPDIR:-/tmp}/a3-rust-cruiser-commit-gate.XXXXXX")" || {
-  echo "Failed to create a temporary root" >&2
-  exit 2
-}
 workspace_root="$temporary_root/workspace"
 snapshot_index="$temporary_root/staged.index"
 changed_paths="$temporary_root/changed-paths"
@@ -143,7 +159,7 @@ done < "$changed_paths"
 
 verify_staged_tree_unchanged() {
   local current_tree
-  current_tree="$(git -C "$repo_root" write-tree)" || {
+  current_tree="$(write_staged_tree)" || {
     echo "Failed to recapture the staged tree" >&2
     return 1
   }
