@@ -215,6 +215,17 @@ test_maps:
           - dependency-edges-present
           - dependency-target-scope-supported
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_names_from_a_glob_rooted_by_another_glob_resolve_in_both_profiles
+        partition: compilation-profile-request
+        guarantees:
+          - dependency-edges-present
+          - dependency-target-scope-supported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_glob_beside_a_crate_root_module_of_the_same_name_not_root_another_glob
+        partition: compilation-profile-request
+        guarantees:
+          - dependency-edges-present
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
         symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_globs_and_self_imports_read_only_the_type_namespace
         partition: compilation-profile-request
         guarantees:
@@ -330,6 +341,12 @@ test_maps:
           - source-union-profile-selected
           - dependency-edges-present
           - source-union-expansion-only-dependency-excluded
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_names_from_a_glob_rooted_by_another_glob_resolve_in_both_profiles
+        partition: source-union-request-present
+        guarantees:
+          - dependency-edges-present
+          - dependency-target-scope-supported
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
         symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_glob_import_and_reexport_chain_resolve_in_both_profiles
         partition: source-union-request-present
@@ -607,6 +624,10 @@ test_maps:
           - pattern-literal-segment-matches-exactly
           - pattern-single-wildcard-matches-one-segment
           - pattern-multi-wildcard-matches-any-segments
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_path_reference_through_a_glob_rooted_by_another_glob_violate_a_forbidden_rule
+        guarantees:
+          - forbidden-matches-reported
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/policy_evaluation.rs
         symbol: logical_module_boundary_validation_e2e_test::policy_evaluation::should_to_patterns_match_external_crates_by_their_source_name
         guarantees:

@@ -162,7 +162,16 @@ impl<'a> PathResolver<'a> {
             }
         }
         if candidates.is_empty() {
-            for glob in resolution_scope.glob_imports {
+            let provided = globs_rooted_by_globs(
+                self,
+                &PathResolutionContext {
+                    source_module: source_id,
+                    source_variant,
+                    aliases: resolution_scope.aliases,
+                    glob_imports: resolution_scope.glob_imports,
+                },
+            );
+            for glob in resolution_scope.glob_imports.iter().chain(&provided) {
                 for (target, target_scope) in self
                     .resolve_path(
                         source_id,
@@ -814,6 +823,108 @@ fn alias_namespace(
     namespace
 }
 
+/// The module a glob imports from, when the glob names a module of this crate.
+fn glob_module(
+    resolver: &PathResolver<'_>,
+    context: &PathResolutionContext<'_>,
+    glob: &UseAlias,
+) -> Option<Vec<String>> {
+    let rooted = self_crate_rooted(resolver, context, glob)
+        .or_else(|| crate_rooted(context.source_module, glob))
+        .or_else(|| child_module_rooted(resolver, context.source_module, glob))?;
+    canonical_module_path(resolver, &rooted.path, 0)
+}
+
+/// Whether something other than a glob may bind the first name of a glob's path.
+fn glob_root_is_bound(
+    resolver: &PathResolver<'_>,
+    context: &PathResolutionContext<'_>,
+    glob: &UseAlias,
+) -> bool {
+    let Some(first) = glob.path.first() else {
+        return true;
+    };
+    let variant = context.source_variant;
+    glob.absolute_external
+        || starts_relative_path(first)
+        || context.aliases.contains_key(first)
+        || resolver.index.self_crate_aliases.contains(first)
+        || resolver.index.crate_names.contains(first)
+        || variant.self_crate_aliases.contains(first)
+        || variant.external_crate_aliases.contains(first)
+        || variant.declared_type_items.contains(first)
+        || [context.source_module, "crate"].iter().any(|parent| {
+            resolver
+                .index
+                .contains_module(&format!("{parent}::{first}"))
+        })
+}
+
+/// The globs in scope whose root only another glob provides, rewritten to start at `crate`.
+/// Globs with any other possible root are left out, so these only add targets.
+fn globs_rooted_by_globs(
+    resolver: &PathResolver<'_>,
+    context: &PathResolutionContext<'_>,
+) -> Vec<UseAlias> {
+    let (bound, unbound): (Vec<_>, Vec<_>) = context
+        .glob_imports
+        .iter()
+        .partition(|glob| glob_root_is_bound(resolver, context, glob));
+    if unbound.is_empty() {
+        return Vec::new();
+    }
+    let mut pending = bound
+        .into_iter()
+        .filter_map(|glob| glob_module(resolver, context, glob))
+        .collect::<Vec<_>>();
+    let mut searched = BTreeSet::new();
+    let mut rooted = BTreeSet::new();
+    while let Some(module) = pending.pop() {
+        if !searched.insert(module.clone()) {
+            continue;
+        }
+        let module_id = module.join("::");
+        let Some(record) = resolver.index.records.get(&module_id) else {
+            continue;
+        };
+        // Private names of a module are visible only inside it.
+        let sees_private_names = context.source_module == module_id
+            || context.source_module.starts_with(&format!("{module_id}::"));
+        let exported = resolver.exported_items.get(&module_id);
+        for glob in &unbound {
+            let first = &glob.path[0];
+            let is_visible = exported.is_some_and(|items| items.contains(first))
+                || record.variants.iter().any(|variant| {
+                    variant.public_items.contains(first)
+                        || sees_private_names && variant.declared_items.contains(first)
+                });
+            // A value cannot root a path; the namespace of a re-export is not known here.
+            let may_be_type = resolver
+                .index
+                .contains_module(&format!("{module_id}::{first}"))
+                || record.variants.iter().any(|variant| {
+                    variant.declared_type_items.contains(first)
+                        || variant.imports.aliases.contains_key(first)
+                        || !variant.declared_items.contains(first)
+                });
+            let provides_root = is_visible && may_be_type;
+            if provides_root {
+                let mut path = module.clone();
+                path.extend_from_slice(&glob.path);
+                pending.extend(canonical_module_path(resolver, &path, 0));
+                rooted.insert(path);
+            }
+        }
+    }
+    rooted
+        .into_iter()
+        .map(|path| UseAlias {
+            path,
+            absolute_external: false,
+        })
+        .collect()
+}
+
 /// The targets the globs in scope give `path`. None is ambiguous, because a glob's own path is resolved
 /// without the globs that could make its root so.
 fn resolve_glob_path(
@@ -832,7 +943,13 @@ fn resolve_glob_path(
         aliases: context.aliases,
         glob_imports: &[],
     };
-    for glob in context.glob_imports {
+    // These globs may yield a target for a name they do not bind, which must not hide a crate.
+    let provided = if resolver.may_name_external_crate(path) {
+        Vec::new()
+    } else {
+        globs_rooted_by_globs(resolver, context)
+    };
+    for glob in context.glob_imports.iter().chain(&provided) {
         let mut expanded = glob.path.clone();
         expanded.extend_from_slice(path);
         resolved.extend(

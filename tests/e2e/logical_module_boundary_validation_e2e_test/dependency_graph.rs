@@ -2507,6 +2507,148 @@ fn should_globs_and_self_imports_read_only_the_type_namespace() {
 }
 
 #[test]
+fn should_names_from_a_glob_rooted_by_another_glob_resolve_in_both_profiles() {
+    let internal = "internal-module";
+    let external = "external-crate";
+    let origin = "pub mod io { mod std {} pub mod leaf { pub fn b() {} } pub fn a() {} }\npub enum Color { Red }\nmod core {}";
+    let cases = [
+        // A module.
+        (
+            "use crate::origin::*;\nuse io::*;\nfn run() { a() }",
+            vec![
+                ("crate::user", "crate::origin", internal),
+                ("crate::user", "crate::origin::io", internal),
+                ("crate::user", "crate::origin::io", internal),
+            ],
+        ),
+        // A chain of globs, written in reverse.
+        (
+            "use leaf::*;\nuse io::*;\nuse crate::origin::*;\nfn run() { b() }",
+            vec![
+                ("crate::user", "crate::origin", internal),
+                ("crate::user", "crate::origin::io", internal),
+                ("crate::user", "crate::origin::io::leaf", internal),
+                ("crate::user", "crate::origin::io::leaf", internal),
+            ],
+        ),
+        // An enum.
+        (
+            "use crate::origin::*;\nuse Color::*;\nfn run() { let _ = Red; }",
+            vec![("crate::user", "crate::origin", internal); 3],
+        ),
+        // The glob of an enum does not hide a crate.
+        (
+            "use crate::origin::*;\nuse Color::*;\nfn run() { let _ = Red; std::process::abort() }",
+            vec![
+                ("crate::user", "crate::origin", internal),
+                ("crate::user", "crate::origin", internal),
+                ("crate::user", "crate::origin", internal),
+                ("crate::user", "std", external),
+            ],
+        ),
+        // Neither does a private module of the module it leads to.
+        (
+            "use crate::origin::*;\nuse io::*;\nfn run() { std::process::abort() }",
+            vec![
+                ("crate::user", "crate::origin", internal),
+                ("crate::user", "crate::origin::io", internal),
+                ("crate::user", "std", external),
+            ],
+        ),
+        // A private module of the glob's module does not hide the crate of the same name.
+        (
+            "use crate::origin::*;\nuse core::mem::*;\nfn run() { forget(0) }",
+            vec![
+                ("crate::user", "core", external),
+                ("crate::user", "core", external),
+                ("crate::user", "crate::origin", internal),
+            ],
+        ),
+    ];
+
+    for (user, expected) in cases {
+        // Arrange
+        let fixture = TempFixture::new("glob-rooted-by-glob");
+        fixture.write("src/main.rs", "mod origin;\nmod user;\nfn main() {}\n");
+        fixture.write("src/origin.rs", origin);
+        fixture.write("src/user.rs", user);
+
+        for profile in ["compilation", "source-union"] {
+            // Act
+            let output = run_check_with(&fixture, "bin", "json", &["--analysis-profile", profile]);
+            let report = completed_json(&output, 0);
+
+            // Assert
+            let mut targets = dependency_targets(&report);
+            targets.sort_unstable();
+            assert_eq!(targets, expected, "{profile} {user}");
+            assert_eq!(report["analysis_issues"], serde_json::json!([]), "{user}");
+        }
+    }
+}
+
+#[test]
+fn should_path_reference_through_a_glob_rooted_by_another_glob_violate_a_forbidden_rule() {
+    // Arrange
+    let fixture = TempFixture::new("forbidden-glob-rooted-by-glob");
+    fixture.write(
+        "src/main.rs",
+        "mod hidden;\nmod origin;\nmod user;\nmod value;\nfn main() {}\n",
+    );
+    // Neither a function nor a private module provides the root.
+    fixture.write("src/value.rs", "pub fn io() {}\n");
+    fixture.write("src/hidden.rs", "mod io { pub fn a() {} }\n");
+    fixture.write("src/origin.rs", "pub mod io { pub fn a() {} }\n");
+    fixture.write(
+        "src/user.rs",
+        "use crate::hidden::*;\nuse crate::value::*;\nuse crate::origin::*;\nuse io::*;\nfn run() { a() }\n",
+    );
+    fixture.write(
+        "policy.yaml",
+        "rules:\n  - id: forbid-io\n    kind: forbidden\n    severity: error\n    from: [crate::user]\n    to: [crate::hidden::io, crate::origin::io, crate::value]\n    dependency_kinds: [path-reference]\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 1);
+
+    // Assert
+    let violations = report["violations"].as_array().expect("violations array");
+    assert_eq!(violations.len(), 1);
+    assert_eq!(violations[0]["target"], "crate::origin::io");
+}
+
+#[test]
+fn should_glob_beside_a_crate_root_module_of_the_same_name_not_root_another_glob() {
+    // Arrange
+    let fixture = TempFixture::new("glob-beside-crate-root-module");
+    fixture.write(
+        "src/main.rs",
+        "mod inner;\nmod origin;\nmod user;\nfn main() {}\n",
+    );
+    fixture.write("src/inner.rs", "pub mod io { pub fn a() {} }\n");
+    fixture.write(
+        "src/origin.rs",
+        "pub mod inner { pub mod io { pub fn a() {} } }\n",
+    );
+    fixture.write(
+        "src/user.rs",
+        "use crate::origin::*;\nuse inner::*;\nuse io::*;\nfn run() { a() }\n",
+    );
+
+    // Act
+    let report = completed_json(&run_check(&fixture, "json"), 0);
+
+    // Assert
+    assert!(!dependency_exists(
+        &report,
+        "crate::user",
+        "crate::inner::io",
+        "path-reference",
+        "internal-module"
+    ));
+}
+
+#[test]
 fn should_block_scopes_hide_only_the_names_of_their_namespace() {
     let internal = "internal-module";
     let external = "external-crate";
