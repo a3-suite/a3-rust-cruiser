@@ -16,10 +16,11 @@ mod source_evidence;
 use super::{
     cfg_context::CfgContext,
     rust_syntax::{
-        Imports, UseAlias, UseBinding, conditional_names, declared_external_crate_aliases,
-        declared_item_names, declared_self_crate_aliases, declared_type_names,
-        declared_value_names, has_no_implicit_prelude, local_macro_bindings, module_imports,
-        public_glob_imports, public_item_names, public_use_bindings,
+        Imports, RestrictedItem, UseAlias, UseBinding, conditional_names,
+        declared_external_crate_aliases, declared_item_names, declared_self_crate_aliases,
+        declared_type_names, declared_value_names, has_no_implicit_prelude, local_macro_bindings,
+        module_imports, public_glob_imports, public_item_names, public_use_bindings,
+        restricted_items,
     },
 };
 use crate::boundary_validation::{AnalysisIssue, ModuleDeclaration};
@@ -40,6 +41,7 @@ struct ModuleVariant {
     declared_value_items: BTreeSet<String>,
     public_items: BTreeSet<String>,
     public_use_bindings: Vec<UseBinding>,
+    restricted_items: Vec<RestrictedItem>,
     imports: Imports,
     public_glob_imports: Vec<UseAlias>,
     local_macro_bindings: BTreeSet<String>,
@@ -60,6 +62,7 @@ impl ModuleVariant {
             declared_value_items: Default::default(),
             public_items: Default::default(),
             public_use_bindings: Default::default(),
+            restricted_items: Default::default(),
             imports: Default::default(),
             public_glob_imports: Default::default(),
             local_macro_bindings: Default::default(),
@@ -79,6 +82,7 @@ impl ModuleVariant {
         self.declared_value_items = declared_value_names(&self.ast, cfg_context);
         self.public_items = public_item_names(&self.ast, cfg_context);
         self.public_use_bindings = public_use_bindings(&self.ast, cfg_context);
+        self.restricted_items = restricted_items(&self.ast, cfg_context);
         self.imports = module_imports(&self.ast, cfg_context);
         self.public_glob_imports = public_glob_imports(&self.ast, cfg_context);
         self.local_macro_bindings = local_macro_bindings(&self.ast, cfg_context);

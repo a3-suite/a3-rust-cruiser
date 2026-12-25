@@ -2507,6 +2507,221 @@ fn should_globs_and_self_imports_read_only_the_type_namespace() {
 }
 
 #[test]
+fn should_globs_hide_a_crate_only_when_they_bind_its_name() {
+    let internal = "internal-module";
+    let external = "external-crate";
+    let origin = "use core::mem;\npub use std as library;\npub use core::cmp::Ordering;\npub enum Color { Red }\npub mod io { pub fn a() {} pub mod core { pub fn z() {} } }";
+    let cases = [
+        // An enum.
+        (
+            "use crate::origin::Color::*;\nuse std::fmt;\nfn run(_: &dyn fmt::Debug) { let _ = Red; std::process::abort() }",
+            vec![
+                ("crate::user", "crate::origin", internal),
+                ("crate::user", "crate::origin", internal),
+                ("crate::user", "std", external),
+                ("crate::user", "std", external),
+                ("crate::user", "std", external),
+            ],
+        ),
+        // An enum named through an alias.
+        (
+            "use crate::origin::Color;\nuse Color::*;\nfn run() { let _ = Red; std::process::abort() }",
+            vec![
+                ("crate::user", "crate::origin", internal),
+                ("crate::user", "crate::origin", internal),
+                ("crate::user", "crate::origin", internal),
+                ("crate::user", "std", external),
+            ],
+        ),
+        // An enum of the importing module.
+        (
+            "enum Color { Red }\nuse Color::*;\nfn run() { let _ = Red; std::process::abort() }",
+            vec![("crate::user", "std", external)],
+        ),
+        // A module named through an alias, which binds the name of one crate.
+        (
+            "use crate::origin::io;\nuse io::*;\nfn run() { a(); core::z(); std::process::abort() }",
+            vec![
+                ("crate::user", "crate::origin::io", internal),
+                ("crate::user", "crate::origin::io", internal),
+                ("crate::user", "crate::origin::io", internal),
+                ("crate::user", "crate::origin::io::core", internal),
+                ("crate::user", "std", external),
+            ],
+        ),
+        // A private import of the glob's module is not brought in beside the same name here.
+        (
+            "use crate::origin::*;\nuse core::mem;\nfn run() { mem::forget(0) }",
+            vec![
+                ("crate::user", "core", external),
+                ("crate::user", "core", external),
+                ("crate::user", "crate::origin", internal),
+            ],
+        ),
+        // A module that a public glob re-exports may bind the name or not.
+        (
+            "use crate::facade::io;\nuse io::*;\nfn run() { core::z() }",
+            vec![
+                ("crate::user", "core", external),
+                ("crate::user", "crate::facade", internal),
+                ("crate::user", "crate::facade", internal),
+                ("crate::user", "crate::facade", internal),
+            ],
+        ),
+        // The crate root named through an alias of the crate itself.
+        (
+            "use this::*;\nfn run() { alloc::z() }",
+            vec![
+                ("crate::user", "crate", internal),
+                ("crate::user", "crate::alloc", internal),
+            ],
+        ),
+        // The same alias read from the extern prelude.
+        (
+            "use ::this::*;\nfn run() { alloc::z() }",
+            vec![
+                ("crate::user", "crate", internal),
+                ("crate::user", "crate::alloc", internal),
+            ],
+        ),
+        // A module re-exported through a local name equal to that of a crate.
+        (
+            "use crate::renamed::io::*;\nfn run() { core::z() }",
+            vec![
+                ("crate::user", "core", external),
+                ("crate::user", "crate::renamed", internal),
+                ("crate::user", "crate::renamed", internal),
+            ],
+        ),
+        // A module visible only within the parent of the glob's module.
+        (
+            "use crate::scoped::*;\nfn run() { core::z() }",
+            vec![
+                ("crate::user", "crate::scoped", internal),
+                ("crate::user", "crate::scoped::core", internal),
+            ],
+        ),
+        // A module restricted to a scope that does not hold the importing module.
+        (
+            "use crate::scoped::closed::*;\nfn run() { core::mem::forget(0) }",
+            vec![
+                ("crate::user", "core", external),
+                ("crate::user", "crate::scoped::closed", internal),
+            ],
+        ),
+        // An enum in one cfg branch and a module from a public glob in another.
+        (
+            "use crate::branched::io::*;\nfn run() { core::z() }",
+            vec![
+                ("crate::user", "core", external),
+                ("crate::user", "crate::branched", internal),
+                ("crate::user", "crate::branched", internal),
+            ],
+        ),
+        // A function that a single-segment import reads beside the crate.
+        (
+            "pub use crate::called::*;\nuse core as call;\nfn run() { call() }",
+            vec![
+                ("crate::user", "crate::called", internal),
+                ("crate::user", "crate::called", internal),
+            ],
+        ),
+        // An enum of another crate, re-exported here.
+        (
+            "use crate::origin::Ordering::*;\nfn run() { let _ = Less; std::process::abort() }",
+            vec![
+                ("crate::user", "crate::origin", internal),
+                ("crate::user", "crate::origin", internal),
+                ("crate::user", "std", external),
+            ],
+        ),
+        // A module of another crate, re-exported here, which may hold the name.
+        (
+            "use crate::origin::library::*;\nfn run() { alloc::dealloc() }",
+            vec![
+                ("crate::user", "alloc", external),
+                ("crate::user", "crate::origin", internal),
+                ("crate::user", "crate::origin", internal),
+            ],
+        ),
+        // A crate imported by its own name.
+        (
+            "use crate::origin::Color::*;\nuse core;\nfn run() { let _ = Red; core::mem::forget(0) }",
+            vec![
+                ("crate::user", "core", external),
+                ("crate::user", "core", external),
+                ("crate::user", "crate::origin", internal),
+                ("crate::user", "crate::origin", internal),
+            ],
+        ),
+    ];
+
+    for (user, expected) in cases {
+        // Arrange
+        let fixture = TempFixture::new("glob-beside-crate-name");
+        fixture.write(
+            "src/main.rs",
+            "extern crate self as this;\npub mod alloc { pub fn z() {} }\nmod facade { pub use crate::origin::*; }\nmod renamed { use crate::origin as core; pub use core::io; }\nmod branched { #[cfg(windows)] pub enum io { A } #[cfg(not(windows))] pub use crate::origin::*; }\nmod scoped { pub(super) mod core { pub fn z() {} } pub mod closed { pub(super) mod core {} } }\nmod called { pub fn core() {} }\nmod origin;\nmod user;\nfn main() {}\n",
+        );
+        fixture.write("src/origin.rs", origin);
+        fixture.write("src/user.rs", user);
+
+        for profile in ["compilation", "source-union"] {
+            // Act
+            let output = run_check_with(&fixture, "bin", "json", &["--analysis-profile", profile]);
+            let report = completed_json(&output, 0);
+
+            // Assert
+            let mut targets = dependency_targets(&report);
+            targets.retain(|(source, _, _)| *source == "crate::user");
+            targets.sort_unstable();
+            assert_eq!(targets, expected, "{profile}: {user}");
+            assert_eq!(
+                report["analysis_issues"],
+                serde_json::json!([]),
+                "{profile}: {user}"
+            );
+        }
+    }
+}
+
+#[test]
+fn should_source_union_keep_a_module_that_an_enum_of_another_branch_names() {
+    // Arrange
+    let fixture = TempFixture::new("glob-of-enum-or-module");
+    fixture.write(
+        "src/main.rs",
+        "mod deep { pub mod source { pub mod io { pub mod core { pub fn z() {} } } } }\nmod middle { #[cfg(windows)] pub enum source { V } #[cfg(not(windows))] pub use crate::deep::*; }\nmod twice { #[cfg(windows)] pub enum io { V } #[cfg(not(windows))] pub use crate::middle::source::*; }\nmod user;\nfn main() {}\n",
+    );
+    fixture.write(
+        "src/user.rs",
+        "use crate::twice::io::*;\nfn run() { core::z() }",
+    );
+
+    // Act
+    let output = run_check_with(
+        &fixture,
+        "bin",
+        "json",
+        &["--analysis-profile", "source-union"],
+    );
+    let report = completed_json(&output, 0);
+
+    // Assert
+    let mut targets = dependency_targets(&report);
+    targets.retain(|(source, _, _)| *source == "crate::user");
+    targets.sort_unstable();
+    assert_eq!(
+        targets,
+        [
+            ("crate::user", "core", "external-crate"),
+            ("crate::user", "crate::twice", "internal-module"),
+            ("crate::user", "crate::twice", "internal-module"),
+        ]
+    );
+}
+
+#[test]
 fn should_names_from_a_glob_rooted_by_another_glob_resolve_in_both_profiles() {
     let internal = "internal-module";
     let external = "external-crate";

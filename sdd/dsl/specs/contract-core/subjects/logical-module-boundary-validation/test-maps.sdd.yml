@@ -226,6 +226,17 @@ test_maps:
         guarantees:
           - dependency-edges-present
       - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_globs_hide_a_crate_only_when_they_bind_its_name
+        partition: compilation-profile-request
+        guarantees:
+          - dependency-edges-present
+          - dependency-target-scope-supported
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
+        symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_source_union_keep_a_module_that_an_enum_of_another_branch_names
+        partition: source-union-request-present
+        guarantees:
+          - source-union-cfg-branches-observed
+      - path: tests/e2e/logical_module_boundary_validation_e2e_test/dependency_graph.rs
         symbol: logical_module_boundary_validation_e2e_test::dependency_graph::should_globs_and_self_imports_read_only_the_type_namespace
         partition: compilation-profile-request
         guarantees:

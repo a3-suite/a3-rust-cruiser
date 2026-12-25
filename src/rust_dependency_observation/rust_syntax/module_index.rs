@@ -220,6 +220,34 @@ pub(crate) fn public_glob_imports(file: &File, cfg_context: &CfgContext) -> Vec<
     imports
 }
 
+/// The names of an item visible only within the module that `scope` names.
+pub(crate) struct RestrictedItem {
+    pub(crate) scope: Vec<String>,
+    pub(crate) names: BTreeSet<String>,
+}
+
+pub(crate) fn restricted_items(file: &File, cfg_context: &CfgContext) -> Vec<RestrictedItem> {
+    active_items(file, cfg_context)
+        .filter_map(|item| {
+            let visibility = item_visibility(item)?;
+            let syn::Visibility::Restricted(restricted) = visibility else {
+                return None;
+            };
+            if is_crate_visible(visibility) {
+                return None;
+            }
+            let mut names = declared_item_name(item).into_iter().collect();
+            if let Item::Use(item) = item {
+                collect_use_bindings(&item.tree, &mut names);
+            }
+            Some(RestrictedItem {
+                scope: syn_path_segments(&restricted.path),
+                names,
+            })
+        })
+        .collect()
+}
+
 pub(crate) fn is_crate_visible(visibility: &syn::Visibility) -> bool {
     match visibility {
         syn::Visibility::Public(_) => true,
