@@ -17,7 +17,7 @@ JavaScript/TypeScript向けの[dependency-cruiser](https://github.com/sverweij/d
 - crate間またはworkspace package間の依存を検証する
 - 複数のCargo packageやcompilation targetを1回の実行でまとめて検証する
 - 依存グラフを画像や対話的な図として可視化する
-- macro expansionや名前解決をRustコンパイラと同等に完全解決する。既定の`compilation` profileではCargo feature、target dependency、rustcのtarget cfg、既知macroと字句scopeを解析し、残る解析範囲外の構造が境界判定へ影響し得る場合だけ`indeterminate`になる。`source-union` profileは同じ判定保証を提供しない
+- macro expansionや名前解決をRustコンパイラと同等に完全解決する。既定の`compilation` profileではCargo feature、target dependency、rustcのtarget cfg、既知macroと字句scopeを解析し、残る解析範囲外の構造が境界判定へ影響し得ると判定した場合は、違反が見つかっていなければ`indeterminate`になる。ただし、解決できない名前による違反を見逃し、`conformant`になる場合がある。`source-union` profileは同じ判定保証を提供しない
 - dependency-cruiserの設定ファイルやルールとの互換性を提供する
 
 ## 導入
@@ -141,7 +141,7 @@ a3-rust-cruiser check ./my-rust-project \
   --format text
 ```
 
-`decision: conformant` と終了コード `0` が返れば適合です。`non-conformant` は `1`、`indeterminate` は `2`、入力不正や実行失敗は `3` を返します。
+`decision: conformant` と終了コード `0` は、違反を検出しなかったことを示します。`analysis_issues` に `unable to resolve path` が残る場合は、違反を見逃している可能性があります。確認方法と検証完了の条件は[判定ガイド](skills/a3-rust-cruiser/references/run-logical-module-boundary-check.guide.md)を参照してください。`non-conformant` は `1`、`indeterminate` は `2`、入力不正や実行失敗は `3` を返します。
 
 ```sh
 a3-rust-cruiser --help

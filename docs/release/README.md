@@ -15,6 +15,7 @@
 
 ## 正本と導線
 
+- ブランチ、タグ、版、リリース手順の共通規則: git スキルと、同スキルが示す担当スキルに従う。本書と `.ci/README.md` には、このプロジェクト固有の内容だけを書く。
 - CI・リリース運用の正本: `.ci/README.md`
 - 採用プリセットと公開経路:
   - `release-request`（tag variant）: `.github/workflows/release-request-tag.yml`
