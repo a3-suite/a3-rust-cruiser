@@ -70,6 +70,13 @@ for asset in lock["assets"]:
         raise SystemExit(f"applied digest mismatch: {asset['path']}")
 PY
 
+# SDD が参照する provider 文書は、採用した provider と同じ revision を指す。
+document_revisions=$(sed -nE 's#^.*a3-suite/a3-ci-github/([^/]+)/.*$#\1#p' "$repository_root/sdd/dsl/core/external-document-manifest.sdd.yml" | sort -u)
+if [[ "$document_revisions" != "$lock_source" ]]; then
+  printf 'SDD provider document revision mismatch: expected %s, found:\n%s\n' "$lock_source" "$document_revisions" >&2
+  exit 1
+fi
+
 # Rust toolchain は rust-toolchain.toml を正本とし、caller 初期パラメータとの乖離を防ぐ。
 toolchain_channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$repository_root/rust-toolchain.toml")
 test -n "$toolchain_channel"
