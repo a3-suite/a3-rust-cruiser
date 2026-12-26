@@ -6,16 +6,13 @@ use syn::spanned::Spanned;
 use syn::visit::Visit;
 use syn::visit_mut::VisitMut;
 
-use super::{ModuleRecord, ModuleVariant};
+use super::{ModuleRecord, ModuleVariant, path_resolution::relative_root};
 use crate::rust_dependency_observation::{
-    cfg_context::{CfgContext, CfgDecision},
+    cfg_context::CfgContext,
     rust_syntax::{
-        SupportedItemMacroDefinition, declared_external_crate_aliases, declared_item_names,
-        declared_self_crate_aliases, declared_type_names, expand_supported_expression_macro,
-        expand_supported_item_macro, glob_imports, has_no_implicit_prelude, is_crate_visible,
-        local_macro_bindings, public_glob_imports, public_item_names, public_use_bindings,
-        resolves_to_standard_thread_local, supported_item_macro_definition, syn_path_segments,
-        thread_local_declarations, use_aliases,
+        SupportedItemMacroDefinition, active_items, expand_supported_expression_macro,
+        expand_supported_item_macro, is_crate_visible, resolves_to_standard_thread_local,
+        supported_item_macro_definition, syn_path_segments, thread_local_declarations,
     },
 };
 
@@ -50,7 +47,7 @@ pub(super) fn expand_supported_item_macros(
             let items = std::mem::take(&mut variant.ast.items);
             variant.ast.items =
                 expand_module_items(module_id, variant, items, &registry, external_crates);
-            refresh_variant_indexes(variant, cfg_context);
+            variant.refresh_indexes(cfg_context);
         }
     }
 }
@@ -140,7 +137,7 @@ impl ItemMacroRegistry {
             {
                 candidates.push((current_module.to_owned(), name.clone()));
             }
-            for alias in variant.use_aliases.get(&name).into_iter().flatten() {
+            for alias in variant.imports.aliases.get(&name).into_iter().flatten() {
                 if alias.absolute_external || alias.path.len() < 2 {
                     continue;
                 }
@@ -173,30 +170,12 @@ fn resolve_macro_module(current_module: &str, path: &[String]) -> Option<String>
     if path.is_empty() {
         return Some(current_module.to_owned());
     }
-    let mut module = current_module
-        .split("::")
-        .map(ToOwned::to_owned)
-        .collect::<Vec<_>>();
-    let mut index = 0;
-    match path.first().map(String::as_str) {
-        Some("crate") => {
-            module.truncate(1);
-            index = 1;
-        }
-        Some("self") => index = 1,
-        Some("super") => {
-            while path.get(index).is_some_and(|segment| segment == "super") {
-                if module.len() == 1 {
-                    return None;
-                }
-                module.pop();
-                index += 1;
-            }
-        }
-        _ => return None,
+    let (mut module, remainder) = relative_root(current_module, path)?;
+    for segment in remainder {
+        module.push_str("::");
+        module.push_str(segment);
     }
-    module.extend(path[index..].iter().cloned());
-    Some(module.join("::"))
+    Some(module)
 }
 
 fn expand_module_items(
@@ -434,16 +413,13 @@ pub(super) fn register_thread_local_names(
 ) {
     for record in records.values_mut() {
         for variant in &mut record.variants {
-            let prelude_visible = variant.glob_imports.is_empty() && !variant.no_implicit_prelude;
+            let prelude_visible = variant.imports.globs.is_empty() && !variant.no_implicit_prelude;
             let mut declared = Vec::new();
             let mut public = Vec::new();
-            for item in &variant.ast.items {
+            for item in active_items(&variant.ast, cfg_context) {
                 let Item::Macro(item) = item else {
                     continue;
                 };
-                if cfg_context.evaluate_attributes(&item.attrs) == CfgDecision::Inactive {
-                    continue;
-                }
                 let Some(declarations) = thread_local_declarations(&item.mac) else {
                     continue;
                 };
@@ -452,7 +428,7 @@ pub(super) fn register_thread_local_names(
                     prelude_visible,
                     crate_macro_rules_names,
                     |name| {
-                        variant.use_aliases.contains_key(name)
+                        variant.imports.aliases.contains_key(name)
                             || variant.declared_items.contains(name)
                     },
                 ) {
@@ -508,18 +484,4 @@ fn generated_item_name(item: &Item) -> Option<String> {
         Item::Fn(item) => Some(item.sig.ident.to_string()),
         _ => None,
     }
-}
-
-fn refresh_variant_indexes(variant: &mut ModuleVariant, cfg_context: &CfgContext) {
-    variant.declared_items = declared_item_names(&variant.ast, cfg_context);
-    variant.declared_type_items = declared_type_names(&variant.ast, cfg_context);
-    variant.public_items = public_item_names(&variant.ast, cfg_context);
-    variant.public_use_bindings = public_use_bindings(&variant.ast, cfg_context);
-    variant.use_aliases = use_aliases(&variant.ast, cfg_context);
-    variant.glob_imports = glob_imports(&variant.ast, cfg_context);
-    variant.public_glob_imports = public_glob_imports(&variant.ast, cfg_context);
-    variant.local_macro_bindings = local_macro_bindings(&variant.ast, cfg_context);
-    variant.external_crate_aliases = declared_external_crate_aliases(&variant.ast, cfg_context);
-    variant.self_crate_aliases = declared_self_crate_aliases(&variant.ast, cfg_context);
-    variant.no_implicit_prelude = has_no_implicit_prelude(&variant.ast);
 }

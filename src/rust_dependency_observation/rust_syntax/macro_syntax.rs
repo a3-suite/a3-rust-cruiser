@@ -30,6 +30,8 @@ pub(super) fn is_dependency_observing_macro(path: &[String]) -> bool {
         &["serde_json", "json"][..],
         &["inventory", "submit"][..],
         &["inventory", "collect"][..],
+        &["futures", "select"][..],
+        &["futures", "select_biased"][..],
     ]
     .iter()
     .any(|expected| macro_path_is(path, expected))
@@ -37,6 +39,11 @@ pub(super) fn is_dependency_observing_macro(path: &[String]) -> bool {
 
 pub(super) fn is_matches_macro(path: &[String]) -> bool {
     macro_path_is(path, &["matches"])
+}
+
+pub(super) fn is_futures_select_macro(path: &[String]) -> bool {
+    macro_path_is(path, &["futures", "select"])
+        || macro_path_is(path, &["futures", "select_biased"])
 }
 
 pub(super) fn is_json_macro(path: &[String]) -> bool {

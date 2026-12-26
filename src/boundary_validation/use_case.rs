@@ -5,49 +5,38 @@ use std::{
 
 use crate::boundary_evaluation::{
     AnalysisContext, AnalysisIssue, AnalysisObservationOutcome, BoundaryPolicy,
-    BoundaryPolicyAssessment, LoadedBoundaryPolicy, ObservedDependencyGraph, PolicyImpactOutcome,
-    RuleKind, ValidationResult, assess_normalized_sdd, assess_policy_impact, decide, evaluate,
-    is_valid_pattern,
+    BoundaryPolicyAssessment, BoundaryViolation, LoadedBoundaryPolicy, ObservedDependencyGraph,
+    PolicyImpactOutcome, RuleKind, ValidationResult, assess_normalized_sdd, assess_policy_impact,
+    component_cycle_violations, decide, evaluate, find_unmatched_patterns, is_valid_pattern,
+    summarize,
 };
 
 use super::{CruiserError, Result};
 
 pub trait BoundaryPolicyLoader {
-    fn prepare(&self, input: &BoundaryPolicyInput) -> Result<PreparedBoundaryPolicy>;
-
-    fn finalize(
+    fn load(
         &self,
-        prepared: PreparedBoundaryPolicy,
+        input: &BoundaryPolicyInput,
         project_root: &Path,
     ) -> Result<LoadedBoundaryPolicy>;
-}
-
-pub(crate) enum PreparedBoundaryPolicy {
-    Yaml {
-        policy: BoundaryPolicy,
-        path: PathBuf,
-    },
-    ResolvedImplementationAttribution {
-        content: String,
-        path: PathBuf,
-    },
-}
-
-impl PreparedBoundaryPolicy {
-    fn source_context(&self) -> String {
-        match self {
-            Self::Yaml { path, .. } => format!("boundary policy {}", path.display()),
-            Self::ResolvedImplementationAttribution { path, .. } => {
-                format!("resolved implementation attribution {}", path.display())
-            }
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BoundaryPolicyInput {
     Yaml { path: PathBuf },
     ResolvedImplementationAttribution { path: PathBuf },
+}
+
+impl BoundaryPolicyInput {
+    /// Names the input in the errors about its content.
+    pub(crate) fn source_context(&self) -> String {
+        match self {
+            Self::Yaml { path } => format!("boundary policy {}", path.display()),
+            Self::ResolvedImplementationAttribution { path } => {
+                format!("resolved implementation attribution {}", path.display())
+            }
+        }
+    }
 }
 
 pub trait DependencyObserver {
@@ -77,20 +66,20 @@ where
             "package, target, and target_triple are required".to_owned(),
         ));
     }
-    let prepared = policy_loader.prepare(policy_input)?;
-    let source_context = prepared.source_context();
-    let loaded = policy_loader.finalize(prepared, project_root)?;
     let LoadedBoundaryPolicy {
         mut policy,
         mut analysis_issues,
         assessment,
-    } = loaded;
-    validate_policy(&policy).map_err(|error| error.with_context(source_context.clone()))?;
+    } = policy_loader.load(policy_input, project_root)?;
+    validate_policy(&policy).map_err(|error| error.with_context(policy_input.source_context()))?;
     validate_module_patterns(&context.include)?;
     validate_module_patterns(&context.exclude)?;
     let (graph, observation_issues) = observer.observe(project_root, context)?;
     analysis_issues.extend(observation_issues);
     validate_analysis_issues(&analysis_issues)?;
+    // Rules derived from the resolved attribution are added later: the user did not write them.
+    let unmatched_patterns =
+        find_unmatched_patterns(&policy, &graph.analysis_context, &graph.observed_module_ids);
     let mut normalized_sdd_coverage = None;
     match &assessment {
         BoundaryPolicyAssessment::None => {}
@@ -102,7 +91,12 @@ where
     }
     assess_policy_impact(&mut analysis_issues, &policy);
     validate_analysis_issues(&analysis_issues)?;
-    let (violations, policy_evaluation) = evaluate(&graph, &policy);
+    let mut violations = evaluate(&graph, &policy);
+    if let BoundaryPolicyAssessment::ResolvedImplementationAttribution(model) = &assessment {
+        violations.extend(component_cycle_violations(&graph, model));
+        violations.sort_by(BoundaryViolation::canonical_cmp);
+    }
+    let policy_evaluation = summarize(&violations);
     let possible_issue_count = analysis_issues
         .iter()
         .filter(|issue| issue.policy_impact.outcome == PolicyImpactOutcome::Possible)
@@ -113,6 +107,7 @@ where
         violations,
         policy_evaluation,
         analysis_issues,
+        unmatched_patterns,
         decision,
         normalized_sdd_coverage,
     })
@@ -219,7 +214,9 @@ fn is_kebab_case(value: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{BoundaryPolicyLoader, DependencyObserver, PreparedBoundaryPolicy, validate};
+    use std::collections::BTreeSet;
+
+    use super::{BoundaryPolicyLoader, DependencyObserver, validate};
     use crate::boundary_validation::{
         AnalysisContext, AnalysisIssue, BoundaryPolicy, BoundaryPolicyAssessment, CruiserError,
         LoadedBoundaryPolicy, ObservedDependencyGraph, Result, ValidationDecision,
@@ -228,23 +225,13 @@ mod tests {
     struct StubPolicyLoader;
 
     impl BoundaryPolicyLoader for StubPolicyLoader {
-        fn prepare(&self, _input: &super::BoundaryPolicyInput) -> Result<PreparedBoundaryPolicy> {
-            Ok(PreparedBoundaryPolicy::Yaml {
-                policy: BoundaryPolicy { rules: Vec::new() },
-                path: "unused-policy.yaml".into(),
-            })
-        }
-
-        fn finalize(
+        fn load(
             &self,
-            prepared: PreparedBoundaryPolicy,
+            _input: &super::BoundaryPolicyInput,
             _project_root: &std::path::Path,
         ) -> Result<LoadedBoundaryPolicy> {
-            let PreparedBoundaryPolicy::Yaml { policy, .. } = prepared else {
-                panic!("stub policy loader only prepares YAML policies")
-            };
             Ok(LoadedBoundaryPolicy {
-                policy,
+                policy: BoundaryPolicy { rules: Vec::new() },
                 analysis_issues: Vec::new(),
                 assessment: BoundaryPolicyAssessment::None,
             })
@@ -262,10 +249,12 @@ mod tests {
             Ok((
                 ObservedDependencyGraph {
                     analysis_context: context,
+                    effective_features: Vec::new(),
                     modules: Vec::new(),
                     module_declarations: Vec::new(),
                     dependencies: Vec::new(),
                     excluded_scopes: Vec::new(),
+                    observed_module_ids: BTreeSet::new(),
                 },
                 Vec::new(),
             ))
@@ -285,10 +274,12 @@ mod tests {
             Ok((
                 ObservedDependencyGraph {
                     analysis_context: context,
+                    effective_features: Vec::new(),
                     modules: Vec::new(),
                     module_declarations: Vec::new(),
                     dependencies: Vec::new(),
                     excluded_scopes: Vec::new(),
+                    observed_module_ids: BTreeSet::new(),
                 },
                 vec![self.issue.clone()],
             ))
@@ -307,6 +298,7 @@ mod tests {
             package: "fixture".to_owned(),
             compilation_target: "bin:fixture".to_owned(),
             features: Vec::new(),
+            no_default_features: false,
             cfg: Vec::new(),
             target_triple: "x86_64-unknown-linux-gnu".to_owned(),
             include: Vec::new(),
@@ -343,6 +335,7 @@ mod tests {
             package: "fixture".to_owned(),
             compilation_target: "bin:fixture".to_owned(),
             features: Vec::new(),
+            no_default_features: false,
             cfg: Vec::new(),
             target_triple: "x86_64-unknown-linux-gnu".to_owned(),
             include: Vec::new(),
@@ -387,6 +380,7 @@ mod tests {
             package: "fixture".to_owned(),
             compilation_target: "bin:fixture".to_owned(),
             features: Vec::new(),
+            no_default_features: false,
             cfg: Vec::new(),
             target_triple: "x86_64-unknown-linux-gnu".to_owned(),
             include: Vec::new(),

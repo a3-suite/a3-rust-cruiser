@@ -16,7 +16,6 @@
 - 共通判定ガイドの前提条件を満たすこと。
 - 対象のSDDプロジェクトにcurrent SDD design familyがあること。不足している場合は入力不足として停止する。
 - `a3-sdd`の正規導線で生成されたresolved-implementation-attributionを利用できること。利用できない場合は、生成手順をこのガイドで補完せず停止する。
-- project root、Cargo package、compilation target、target tripleを対象プロジェクトとRust toolchainから確認できること。
 
 ## 入力契約
 
@@ -41,11 +40,10 @@
 4. 機械判定が必要な場合はJSONを選び、次のコマンドを実行する。
 
    ```shell
-   a3-rust-cruiser check <project-root> --resolved-implementation-attribution <resolved-implementation-attribution-path> --package <package> --target <target-kind>:<target-name> --target-triple <target-triple> --format json
+   a3-rust-cruiser check <project-root> --resolved-implementation-attribution <resolved-implementation-attribution-path> --package <package> --target <target> --target-triple <target-triple> --format json
    ```
 
-5. 対象プロジェクトがfeature、cfg、解析範囲を明示している場合だけ、対応する`--feature`、`--cfg`、`--include`、`--exclude`を追加する。
-6. 複数のpackageまたはtargetが対象なら、解析コンテキストごとに独立して実行する。
+   `<target>`の形、feature・cfg・解析範囲の追加指定、複数のpackageまたはtargetの扱いは、共通判定ガイドの「解析コンテキストの指定」に従う。
 
 ## 入力物が利用できない場合
 
@@ -62,6 +60,7 @@
 ## 判定と完了
 
 - 実行後の`decision`、`violations`、`analysis_issues`、解析コンテキストの判定と完了条件は、共通判定ガイドに従う。
+- 帰属が解決したモジュールの循環は、componentをまたぐ場合だけ`circular`の違反になる。`conformant`でも、同じcomponent内の循環がないとは報告しない。
 - coverageが全て解決していることだけで境界適合とは判定せず、`violations`と`decision`を確認する。
 
 参照: references/run-logical-module-boundary-check.guide.md

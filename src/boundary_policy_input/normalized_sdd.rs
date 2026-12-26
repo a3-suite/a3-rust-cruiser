@@ -19,7 +19,7 @@ fn invalid_boundary_policy_input(message: impl Into<String>) -> CruiserError {
     CruiserError::InvalidInput(format!("invalid boundary policy input: {}", message.into()))
 }
 
-pub(super) fn prepare(path: &Path) -> Result<String> {
+pub(super) fn read(path: &Path) -> Result<String> {
     std::fs::read_to_string(path).map_err(|error| {
         CruiserError::io(
             format!("resolved implementation attribution {}", path.display()),
@@ -29,32 +29,14 @@ pub(super) fn prepare(path: &Path) -> Result<String> {
 }
 
 fn parse(content: &str) -> Result<ResolvedImplementationAttributionDto> {
-    let attribution: ResolvedImplementationAttributionDto = serde_yaml::from_str(content)
+    let attribution: ResolvedImplementationAttributionDto = super::parse_yaml(content)
         .map_err(|error| CruiserError::parse("invalid resolved attribution YAML", error))?;
     validate_discriminator(&attribution)?;
     validate_provenance(&attribution.source_provenance)?;
     Ok(attribution)
 }
 
-#[cfg(test)]
-pub(super) fn finalize(content: String, project_root: &Path) -> Result<LoadedBoundaryPolicy> {
-    finalize_inner(&content, project_root)
-}
-
-pub(super) fn finalize_with_source_path(
-    content: String,
-    source_path: &Path,
-    project_root: &Path,
-) -> Result<LoadedBoundaryPolicy> {
-    finalize_inner(&content, project_root).map_err(|error| {
-        error.with_context(format!(
-            "resolved implementation attribution {}",
-            source_path.display()
-        ))
-    })
-}
-
-fn finalize_inner(content: &str, project_root: &Path) -> Result<LoadedBoundaryPolicy> {
+pub(super) fn load(content: &str, project_root: &Path) -> Result<LoadedBoundaryPolicy> {
     let attribution = parse(content)?;
 
     let mut file_attributions = BTreeMap::new();
@@ -95,7 +77,6 @@ fn finalize_inner(content: &str, project_root: &Path) -> Result<LoadedBoundaryPo
         }
     }
     let mut declared_scope_dependencies = BTreeSet::new();
-    let mut seen_scope_dependencies = BTreeSet::new();
     for dependency in attribution.scope_dependencies {
         validate_non_empty("scope dependency source", &dependency.from_scope)?;
         validate_non_empty("scope dependency target", &dependency.to_scope)?;
@@ -114,13 +95,40 @@ fn finalize_inner(content: &str, project_root: &Path) -> Result<LoadedBoundaryPo
             }
         }
         let relation = (dependency.from_scope, dependency.to_scope);
-        if !seen_scope_dependencies.insert((relation.0.clone(), relation.1.clone(), contract_refs))
-        {
+        if !declared_scope_dependencies.insert(relation) {
             return Err(invalid_boundary_policy_input(
                 "resolved scope dependency entries must be unique",
             ));
         }
-        declared_scope_dependencies.insert(relation);
+    }
+
+    validate_acyclic(
+        "component",
+        declared_component_dependencies
+            .iter()
+            .map(|(scope, from, to)| ((scope, from), (scope, to))),
+    )?;
+    validate_acyclic(
+        "scope",
+        declared_scope_dependencies
+            .iter()
+            .map(|(from, to)| (from, to)),
+    )?;
+    // The owner holds one logical structure per current scope, so these are all the scopes.
+    let current_scopes = attribution
+        .source_provenance
+        .artifacts
+        .iter()
+        .filter(|artifact| artifact.dsl_name == "logical-structure")
+        .filter_map(|artifact| artifact.artifact_identity.axes.get("scope_path"))
+        .collect::<BTreeSet<_>>();
+    if declared_scope_dependencies
+        .iter()
+        .any(|(from, to)| !current_scopes.contains(from) || !current_scopes.contains(to))
+    {
+        return Err(invalid_boundary_policy_input(
+            "resolved scope dependency refers to an unknown scope",
+        ));
     }
 
     let mut artifacts = attribution
@@ -151,6 +159,23 @@ fn finalize_inner(content: &str, project_root: &Path) -> Result<LoadedBoundaryPo
             },
         ),
     })
+}
+
+// The owner contract forbids cyclic declarations. Accepting one would let a dependency cycle
+// between components pass as conformant.
+fn validate_acyclic<T: Ord + Copy>(label: &str, edges: impl Iterator<Item = (T, T)>) -> Result<()> {
+    let mut remaining = edges.collect::<Vec<_>>();
+    while !remaining.is_empty() {
+        let targets = remaining.iter().map(|(_, to)| *to).collect::<BTreeSet<_>>();
+        let before = remaining.len();
+        remaining.retain(|(from, _)| targets.contains(from));
+        if remaining.len() == before {
+            return Err(invalid_boundary_policy_input(format!(
+                "resolved {label} dependencies must not be cyclic"
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn validate_discriminator(attribution: &ResolvedImplementationAttributionDto) -> Result<()> {
@@ -250,6 +275,25 @@ fn validate_provenance(provenance: &SourceProvenanceDto) -> Result<()> {
     {
         return Err(invalid_boundary_policy_input(
             "normalized family provenance requires scoped logical and projection artifacts and exactly one global physical artifact",
+        ));
+    }
+    // The owner resolves one logical structure and one projection for every current scope.
+    let scopes_of = |dsl_name: &str| {
+        let mut scopes = provenance
+            .artifacts
+            .iter()
+            .filter(|artifact| artifact.dsl_name == dsl_name)
+            .filter_map(|artifact| artifact.artifact_identity.axes.get("scope_path"))
+            .collect::<Vec<_>>();
+        scopes.sort();
+        scopes
+    };
+    let logical_scopes = scopes_of("logical-structure");
+    if logical_scopes.windows(2).any(|pair| pair[0] == pair[1])
+        || logical_scopes != scopes_of("projection")
+    {
+        return Err(invalid_boundary_policy_input(
+            "normalized family provenance requires one logical structure and one projection per scope",
         ));
     }
     Ok(())
@@ -401,7 +445,7 @@ struct ContractRefDto {
 mod tests {
     use std::path::Path;
 
-    use super::finalize;
+    use super::load;
     use crate::boundary_validation::{
         BoundaryPolicyAssessment, LoadedBoundaryPolicy, NormalizedSddPolicy, Result,
     };
@@ -572,9 +616,9 @@ mod tests {
         assert!(result.is_err());
     }
 
-    /// An empty file table keeps `finalize` from reading the project root.
+    /// An empty file table keeps `load` from reading the project root.
     fn load_without_files(content: String) -> Result<LoadedBoundaryPolicy> {
-        finalize(content, Path::new("unused-project-root"))
+        load(&content, Path::new("unused-project-root"))
     }
 
     fn envelope_without_files() -> String {

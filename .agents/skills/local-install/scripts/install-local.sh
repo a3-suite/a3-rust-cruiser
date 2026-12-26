@@ -44,7 +44,7 @@ cleanup() {
   trap - EXIT
 
   if [[ -n "$temporary_root" && -e "$temporary_root" ]]; then
-    if ! python3 -c 'import pathlib, shutil, sys
+    if ! "$python_bin" -c 'import pathlib, shutil, sys
 path = pathlib.Path(sys.argv[1])
 if path.is_symlink() or not path.is_dir():
     raise SystemExit("temporary root identity check failed")
@@ -61,7 +61,15 @@ trap cleanup EXIT
 
 command -v cargo >/dev/null || { echo "cargo is required" >&2; exit 1; }
 command -v rustc >/dev/null || { echo "rustc is required" >&2; exit 1; }
-command -v python3 >/dev/null || { echo "python3 is required for safe cleanup" >&2; exit 1; }
+# Windows Git Bash often provides only `python`, and `python3` may be a store stub that fails.
+python_bin=""
+for candidate in python3 python; do
+  if command -v "$candidate" >/dev/null && "$candidate" -c 'import sys; sys.exit(sys.version_info[0] != 3)' 2>/dev/null; then
+    python_bin="$candidate"
+    break
+  fi
+done
+[[ -n "$python_bin" ]] || { echo "Python 3 (python3 or python) is required for safe cleanup" >&2; exit 1; }
 
 if [[ -n "${CARGO_INSTALL_ROOT:-}" ]]; then
   install_root="$CARGO_INSTALL_ROOT"
@@ -76,7 +84,7 @@ binary_path="$install_root/bin/a3-rust-cruiser"
 
 preflight_command_path() {
   local path_preflight
-  path_preflight="$(python3 -c 'import os, sys
+  path_preflight="$("$python_bin" -c 'import os, sys
 expected = os.path.realpath(os.path.abspath(sys.argv[1]))
 expected_binary = os.path.join(expected, "a3-rust-cruiser")
 for entry in (entry or "." for entry in sys.argv[2].split(os.pathsep)):

@@ -3,17 +3,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use syn::ext::IdentExt;
 use syn::spanned::Spanned;
 use syn::{File, Item};
 
 use super::super::{
     cfg_context::CfgDecision,
-    rust_syntax::{
-        declared_external_crate_aliases, declared_item_names, declared_self_crate_aliases,
-        declared_type_names, glob_imports, has_no_implicit_prelude, has_path_attribute,
-        item_attributes, local_macro_bindings, public_glob_imports, public_item_names,
-        public_use_bindings, use_aliases,
-    },
+    rust_syntax::{has_path_attribute, item_attributes},
 };
 use super::{ModuleRecord, ModuleVariant, Observer};
 use crate::boundary_validation::{
@@ -27,10 +23,6 @@ impl Observer {
         }
         let source = fs::read_to_string(path)
             .map_err(|error| CruiserError::io(path.display().to_string(), error))?;
-        self.source_lines.insert(
-            path.to_path_buf(),
-            source.lines().map(str::to_owned).collect(),
-        );
         let ast = match syn::parse_file(&source) {
             Ok(ast) => ast,
             Err(error) => {
@@ -49,22 +41,12 @@ impl Observer {
                 return Ok(());
             }
         };
-        let variant = ModuleVariant {
-            path: path.to_path_buf(),
-            module_directory: module_directory(path),
-            declared_items: declared_item_names(&ast, &self.cfg_context),
-            declared_type_items: declared_type_names(&ast, &self.cfg_context),
-            public_items: public_item_names(&ast, &self.cfg_context),
-            public_use_bindings: public_use_bindings(&ast, &self.cfg_context),
-            use_aliases: use_aliases(&ast, &self.cfg_context),
-            glob_imports: glob_imports(&ast, &self.cfg_context),
-            public_glob_imports: public_glob_imports(&ast, &self.cfg_context),
-            local_macro_bindings: local_macro_bindings(&ast, &self.cfg_context),
-            external_crate_aliases: declared_external_crate_aliases(&ast, &self.cfg_context),
-            self_crate_aliases: declared_self_crate_aliases(&ast, &self.cfg_context),
-            no_implicit_prelude: has_no_implicit_prelude(&ast),
+        let variant = ModuleVariant::new(
+            path.to_path_buf(),
+            module_directory(path, id == "crate"),
             ast,
-        };
+            &self.cfg_context,
+        );
         let parent_path = variant.path.clone();
         let parent_module_directory = variant.module_directory.clone();
         let items = variant.ast.items.clone();
@@ -150,29 +132,14 @@ impl Observer {
                     items: inline_items,
                 };
                 let child_items = inline_file.items.clone();
-                let child_module_directory = parent_module_directory.join(module.ident.to_string());
-                let variant = ModuleVariant {
-                    path: parent_path.to_path_buf(),
-                    module_directory: child_module_directory.clone(),
-                    declared_items: declared_item_names(&inline_file, &self.cfg_context),
-                    declared_type_items: declared_type_names(&inline_file, &self.cfg_context),
-                    public_items: public_item_names(&inline_file, &self.cfg_context),
-                    public_use_bindings: public_use_bindings(&inline_file, &self.cfg_context),
-                    use_aliases: use_aliases(&inline_file, &self.cfg_context),
-                    glob_imports: glob_imports(&inline_file, &self.cfg_context),
-                    public_glob_imports: public_glob_imports(&inline_file, &self.cfg_context),
-                    local_macro_bindings: local_macro_bindings(&inline_file, &self.cfg_context),
-                    external_crate_aliases: declared_external_crate_aliases(
-                        &inline_file,
-                        &self.cfg_context,
-                    ),
-                    self_crate_aliases: declared_self_crate_aliases(
-                        &inline_file,
-                        &self.cfg_context,
-                    ),
-                    no_implicit_prelude: has_no_implicit_prelude(&inline_file),
-                    ast: inline_file,
-                };
+                let child_module_directory =
+                    parent_module_directory.join(module.ident.unraw().to_string());
+                let variant = ModuleVariant::new(
+                    parent_path.to_path_buf(),
+                    child_module_directory.clone(),
+                    inline_file,
+                    &self.cfg_context,
+                );
                 if let Some(existing) = self.records.get_mut(&child_id) {
                     existing.variants.push(variant);
                 } else {
@@ -191,10 +158,12 @@ impl Observer {
                     child_items,
                 )?;
             } else {
-                let (flat_path, nested_path) =
-                    module_file_candidates(parent_module_directory, &module.ident.to_string());
+                let (flat_path, nested_path) = module_file_candidates(
+                    parent_module_directory,
+                    &module.ident.unraw().to_string(),
+                );
                 let child_path =
-                    resolve_module_file(parent_module_directory, &module.ident.to_string())
+                    resolve_module_file(parent_module_directory, &module.ident.unraw().to_string())
                         .ok_or_else(|| {
                             let evidence = self.evidence(parent_path, module.ident.span().start());
                             CruiserError::InvalidInput(format!(
@@ -228,10 +197,9 @@ fn module_file_candidates(directory: &Path, name: &str) -> (PathBuf, PathBuf) {
     )
 }
 
-fn module_directory(file: &Path) -> PathBuf {
+fn module_directory(file: &Path, is_crate_root: bool) -> PathBuf {
     let parent = file.parent().unwrap_or_else(|| Path::new("."));
-    let stem = file.file_stem().and_then(|stem| stem.to_str());
-    if matches!(stem, Some("mod" | "main" | "lib")) {
+    if is_crate_root || file.file_name().is_some_and(|name| name == "mod.rs") {
         parent.to_path_buf()
     } else {
         parent.join(file.file_stem().unwrap_or_default())

@@ -11,14 +11,14 @@ test_levels:
     empty_reason: The contract test maps select no Cargo unit test under src/.
   integration:
     path_prefix: tests/contracts/
-    selection: contract-test-map
-    evidence_role: contract
+    selection: none
+    empty_reason: The CLI contract tests launch the target process and are classified as E2E.
   e2e:
     path_prefix: tests/e2e/
-    selection: none
-    empty_reason: This repository does not define or execute E2E tests.
+    selection: contract-test-map
+    evidence_role: contract
 execution_segments:
-  cargo-integration:
+  cargo-e2e:
     runner: cargo
     coverage_toolchain: nightly-2026-05-12
     test_command: cargo test --locked --all-features --test logical_module_boundary_validation
@@ -89,11 +89,11 @@ subjects:
       selection: none
       excluded_reason: The contract test maps select no Cargo unit test under src/.
     integration:
+      selection: none
+      excluded_reason: The CLI contract tests launch the target process and are classified as E2E.
+    e2e:
       selection: contract-test-map
       evidence_role: contract
-    e2e:
-      selection: none
-      excluded_reason: The project has no E2E test asset or E2E execution surface.
   - subject_id: subject.ci.workflow-configuration
     subject: sdd/dsl/specs/contract-core/subjects/ci-workflow-outcomes/subject.sdd.yml
     test_map: sdd/dsl/specs/contract-core/subjects/ci-workflow-outcomes/test-maps.sdd.yml
@@ -122,7 +122,7 @@ subjects:
       excluded_reason: This subject covers repository setup declarations; executing an installer and reading a published Release are outside this local contract.
 coverage_bindings:
   subject.logical-module-boundary.validation:
-    cargo-integration:
+    cargo-e2e:
       applicability: measurable
       source_scope:
         - src/**

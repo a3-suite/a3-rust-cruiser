@@ -1,6 +1,8 @@
 ---
 name: commit-gate
 description: a3-rust-cruiser でコミット前に staged snapshot の変更を検証するスクリプトを実行し、local-install 契約に基づいてコミット可否を判定するときに使う。
+metadata:
+  repository: https://github.com/a3-suite/a3-rust-cruiser
 ---
 
 # commit-gate / SKILL
