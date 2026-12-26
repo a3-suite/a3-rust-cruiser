@@ -15,23 +15,29 @@ shutil.rmtree(path)' "$temporary_root"
 }
 trap cleanup EXIT
 
+index_stamp() {
+  python3 -c 'import os, sys
+stat = os.stat(sys.argv[1])
+print(stat.st_ino, stat.st_mtime_ns, stat.st_size)' "$1/.git/index"
+}
+
 run_case() {
   local case_name="$1"
   local changed_path="$2"
   local expected_mode="$3"
   local original_path="${4:-}"
-  local mutate_index="${5:-false}"
+  local index_mutation="${5:-}"
   local repo="$temporary_root/$case_name"
   local mode_log="$repo/mode.log"
-  local mutate_repo=""
   local gate_status
+  local index_before
 
   mkdir -p "$repo/.agents/skills/commit-gate/scripts"
   mkdir -p "$repo/.agents/skills/local-install/scripts"
   cp "$gate_source" "$repo/.agents/skills/commit-gate/scripts/run-commit-gate.sh"
   # Preserve these variables for expansion when the staged stub runs.
   # shellcheck disable=SC2016
-  printf '%s\n' '#!/usr/bin/env bash' 'if [[ $# -eq 0 ]]; then' '  printf "install\n" > "$MODE_LOG"' 'else' '  printf "%s\n" "$1" > "$MODE_LOG"' 'fi' 'if [[ -n "${MUTATE_REPO:-}" ]]; then' '  printf "changed\n" > "$MUTATE_REPO/concurrent.txt"' '  git -C "$MUTATE_REPO" add concurrent.txt' 'fi' > "$repo/.agents/skills/local-install/scripts/install-local.sh"
+  printf '%s\n' '#!/usr/bin/env bash' 'if [[ $# -eq 0 ]]; then' '  printf "install\n" > "$MODE_LOG"' 'else' '  printf "%s\n" "$1" > "$MODE_LOG"' 'fi' 'if [[ "${INDEX_MUTATION:-}" == "update" ]]; then' '  printf "changed\n" > "$MUTATE_REPO/concurrent.txt"' '  git -C "$MUTATE_REPO" add concurrent.txt' 'elif [[ "${INDEX_MUTATION:-}" == "lock" ]]; then' '  : > "$MUTATE_REPO/.git/index.lock"' 'fi' > "$repo/.agents/skills/local-install/scripts/install-local.sh"
   chmod +x "$repo/.agents/skills/local-install/scripts/install-local.sh"
 
   if [[ -n "$original_path" ]]; then
@@ -52,15 +58,13 @@ run_case() {
     git -C "$repo" add "$changed_path"
   fi
 
-  if [[ "$mutate_index" == "true" ]]; then
-    mutate_repo="$repo"
-  fi
-  if MODE_LOG="$mode_log" MUTATE_REPO="$mutate_repo" bash "$repo/.agents/skills/commit-gate/scripts/run-commit-gate.sh" >/dev/null 2>&1; then
+  index_before="$(index_stamp "$repo")"
+  if MODE_LOG="$mode_log" INDEX_MUTATION="$index_mutation" MUTATE_REPO="$repo" bash "$repo/.agents/skills/commit-gate/scripts/run-commit-gate.sh" >/dev/null 2>&1; then
     gate_status=0
   else
     gate_status=$?
   fi
-  if [[ "$mutate_index" == "true" ]]; then
+  if [[ -n "$index_mutation" ]]; then
     [[ $gate_status -eq 2 ]] || {
       echo "$case_name: expected gate status 2, got $gate_status" >&2
       return 1
@@ -75,6 +79,11 @@ run_case() {
     echo "$case_name: expected $expected_mode, got $(<"$mode_log")" >&2
     return 1
   }
+  # The commit security gate treats any index file update as a change during its inspection.
+  [[ "$(index_stamp "$repo")" == "$index_before" ]] || {
+    echo "$case_name: the gate updated the index file" >&2
+    return 1
+  }
 }
 
 run_case readme README.md --verify-installed
@@ -86,6 +95,7 @@ run_case nested-markdown src/embedded.md install
 run_case cargo Cargo.toml install
 run_case installer .agents/skills/local-install/scripts/helper.sh install
 run_case unknown assets/template.txt install
-run_case concurrent-index README.md --verify-installed '' true
+run_case concurrent-index README.md --verify-installed '' update
+run_case concurrent-index-lock README.md --verify-installed '' lock
 
 echo "commit gate tests passed"

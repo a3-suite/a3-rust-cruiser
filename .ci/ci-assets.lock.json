@@ -1,34 +1,34 @@
 {
   "schemaVersion": "1",
   "kind": "ci-github-asset-lock",
-  "sourceRevision": "74d6cc3a25347eae140a3463481b4d45770f32b2",
-  "releaseTag": "v0.13.0",
-  "generatedAt": "2026-12-02T12:50Z",
+  "sourceRevision": "97c9c13907ac0d5c3d70f18ad72e5b1af7862a62",
+  "releaseTag": "v0.14.0",
+  "generatedAt": "2026-12-26T02:34Z",
   "assets": [
     {
       "path": ".ci/provider-action-pins.yml",
-      "canonicalSha256": "d96767b34526ef98ecd3f8508a0ab63cc8e9868cf9b582655e85c5f846098923",
+      "canonicalSha256": "c86f813f402989e96650227e2766897b74f907e8c48225d17372ac4e5be98440",
       "appliedSha256": "2bf55fe4f5a7199865f857ff9902fab72ddd305e027dab1a3cc433c1359f1a3c"
     },
     {
       "path": ".github/workflows/quality-gate.yml",
-      "canonicalSha256": "ff9b617655757a1b9235ffcfec5f9f464539430a0b78330599340262854260c6",
-      "appliedSha256": "6f052c044204e23afcacf72d723441d3ab0116b475c4452e92ef466c36d04e7d"
+      "canonicalSha256": "c752663603dadf12e049a4fba1be90d8f30686800e1d4e64ae57fbf29a423d09",
+      "appliedSha256": "dcf9a4e887695d617e4466fcd4f563e25a653d86f2e7dc768d5c8b31d0847466"
     },
     {
       "path": ".github/workflows/release-publication-caller.yml",
-      "canonicalSha256": "5c391a35fff15e985f1c41e0f4862f8c6233d5037019394e61575c0f9884fc8a",
-      "appliedSha256": "e3b66954ad3179e75edbf42d91a516f1139c52e900b7517710cfc7430fcfd0d3"
+      "canonicalSha256": "24879fa573fa2e7e004a87ab3887753fc800a1cc0f43967294e71f7ab082b935",
+      "appliedSha256": "830997365d020ae7e44ad2faa9ef7a07ca484e4b48252fe2777911fdfb37f209"
     },
     {
       "path": ".github/workflows/release-publication-request.yml",
-      "canonicalSha256": "fabb3195dec09e5ea0fc05c3483cd3996ba0ca0c210ceb86f263315f1ed6b6f4",
-      "appliedSha256": "92c273eebf65b1cb9ef26a98d556691d4a8c11bc793ed99604fd7937f96ee10d"
+      "canonicalSha256": "8a11bc6965cb6a16c70556ea5e632cea3b520dd681dcd766881d52a2d2304c3d",
+      "appliedSha256": "e9fbf25453d9d03831f628f814a5a8c960d2f405737d425f421a20f588308463"
     },
     {
       "path": ".github/workflows/release-request-tag.yml",
-      "canonicalSha256": "16915f437418af8d3c24329ab11a8b63c5232004d95a17c65a957413520023fa",
-      "appliedSha256": "4c74f4dc4a5d1f865ab7e9c0db2fc8db4567339412042089e627fa87e643ec90"
+      "canonicalSha256": "46f1e1080ffd57444b54d7da322bb1785b0770adf4a1461d4da05b653eb97f1a",
+      "appliedSha256": "aa8c4ad1ceb7926c8fbd4e93123589ca6eeae712068eb3dd4184b76d00c9c8f2"
     }
   ]
 }

@@ -22,6 +22,7 @@ command:
         - target-triple
         - analysis-profile
         - feature
+        - no-default-features
         - cfg
         - include
         - exclude
@@ -34,4 +35,4 @@ command:
       options:
         - help
   usage:
-    - a3-rust-cruiser check <PROJECT_ROOT> (--policy <BOUNDARY_POLICY_PATH> | --resolved-implementation-attribution <RESOLVED_IMPLEMENTATION_ATTRIBUTION_PATH>) --package <PACKAGE> --target <TARGET> --target-triple <TARGET_TRIPLE> [--analysis-profile <compilation|source-union>] [--feature <FEATURE>]... [--cfg <CFG>]... [--include <MODULE_PATTERN>]... [--exclude <MODULE_PATTERN>]... [--format <text|json>]
+    - a3-rust-cruiser check <PROJECT_ROOT> (--policy <BOUNDARY_POLICY_PATH> | --resolved-implementation-attribution <RESOLVED_IMPLEMENTATION_ATTRIBUTION_PATH>) --package <PACKAGE> --target <TARGET> --target-triple <TARGET_TRIPLE> [--analysis-profile <compilation|source-union>] [--feature <FEATURE>]... [--no-default-features] [--cfg <CFG>]... [--include <MODULE_PATTERN>]... [--exclude <MODULE_PATTERN>]... [--format <text|json>]

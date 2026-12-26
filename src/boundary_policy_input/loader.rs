@@ -1,6 +1,8 @@
+use std::path::Path;
+
 use crate::boundary_validation::{
     BoundaryPolicyAssessment, BoundaryPolicyInput, BoundaryPolicyLoader, LoadedBoundaryPolicy,
-    PreparedBoundaryPolicy, Result,
+    Result,
 };
 
 use super::{normalized_sdd, yaml};
@@ -8,38 +10,21 @@ use super::{normalized_sdd, yaml};
 pub(crate) struct ProjectBoundaryPolicyLoader;
 
 impl BoundaryPolicyLoader for ProjectBoundaryPolicyLoader {
-    fn prepare(&self, input: &BoundaryPolicyInput) -> Result<PreparedBoundaryPolicy> {
-        match input {
-            BoundaryPolicyInput::Yaml { path } => {
-                yaml::load(path).map(|policy| PreparedBoundaryPolicy::Yaml {
-                    policy,
-                    path: path.clone(),
-                })
-            }
-            BoundaryPolicyInput::ResolvedImplementationAttribution { path } => {
-                normalized_sdd::prepare(path).map(|content| {
-                    PreparedBoundaryPolicy::ResolvedImplementationAttribution {
-                        content,
-                        path: path.clone(),
-                    }
-                })
-            }
-        }
-    }
-
-    fn finalize(
+    fn load(
         &self,
-        prepared: PreparedBoundaryPolicy,
-        project_root: &std::path::Path,
+        input: &BoundaryPolicyInput,
+        project_root: &Path,
     ) -> Result<LoadedBoundaryPolicy> {
-        match prepared {
-            PreparedBoundaryPolicy::Yaml { policy, .. } => Ok(LoadedBoundaryPolicy {
-                policy,
+        match input {
+            BoundaryPolicyInput::Yaml { path } => Ok(LoadedBoundaryPolicy {
+                policy: yaml::load(path)?,
                 analysis_issues: Vec::new(),
                 assessment: BoundaryPolicyAssessment::None,
             }),
-            PreparedBoundaryPolicy::ResolvedImplementationAttribution { content, path } => {
-                normalized_sdd::finalize_with_source_path(content, &path, project_root)
+            BoundaryPolicyInput::ResolvedImplementationAttribution { path } => {
+                let content = normalized_sdd::read(path)?;
+                normalized_sdd::load(&content, project_root)
+                    .map_err(|error| error.with_context(input.source_context()))
             }
         }
     }

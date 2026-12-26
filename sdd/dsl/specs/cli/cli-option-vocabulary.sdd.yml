@@ -31,7 +31,10 @@ options:
     long: --target
     kind: value
     value_name: TARGET
-    summary: bin:name、lib、example:name、test:name、bench:nameのいずれかで指定するcompilation target
+    summary: lib、lib:name、bin:name、example:name、test:name、bench:nameのいずれかで指定するcompilation target
+    detail_lines:
+      - libとlib:nameは同じtargetを指し、レポートには指定した値を示す。
+      - lib:nameのnameは、manifestのlib.name、なければpackage名の`-`を`_`に置き換えたcrate名と完全に一致する場合だけ受理する。
   - id: target-triple
     long: --target-triple
     kind: value
@@ -49,13 +52,22 @@ options:
     long: --feature
     kind: value
     value_name: FEATURE
-    summary: 解析で有効にするCargo feature
+    summary: defaultに加えて解析で有効にするCargo feature
+    detail_lines:
+      - 選択packageのmanifestにあるfeature（optional dependencyの暗黙のfeatureを含む）と、宣言済みdependencyのdependency/feature形式だけを受理する。
+      - 連鎖して有効になるfeatureを含む。dependency側のfeatureと、他packageとの統合は解決しない。
     repeatable: true
+  - id: no-default-features
+    long: --no-default-features
+    kind: flag
+    summary: default featureを自動で有効にしない
   - id: cfg
     long: --cfg
     kind: value
     value_name: CFG
     summary: 解析で有効にするRust cfg条件
+    detail_lines:
+      - feature条件はsourceのcfgだけに効き、Cargo featureは有効にならない。
     repeatable: true
   - id: include
     long: --include

@@ -35,17 +35,24 @@ impl CfgContext {
             _ => (BTreeSet::new(), false),
         };
         active.extend(context.cfg.iter().map(|value| normalize_cfg(value)));
-        active.extend(
-            context
-                .features
-                .iter()
-                .map(|feature| format!("feature=\"{feature}\"")),
-        );
         Self {
             active,
             available,
             source_union: context.analysis_profile == AnalysisProfile::SourceUnion,
         }
+    }
+
+    pub(super) fn enable_features(&mut self, features: &BTreeSet<String>) {
+        self.active.extend(
+            features
+                .iter()
+                .map(|feature| format!("feature=\"{feature}\"")),
+        );
+    }
+
+    /// Whether every cfg branch is observed at once.
+    pub(super) fn observes_all_branches(&self) -> bool {
+        self.source_union
     }
 
     pub(super) fn evaluate_attributes(&self, attributes: &[Attribute]) -> CfgDecision {
@@ -116,6 +123,7 @@ impl CfgContext {
         }
     }
 
+    /// Evaluates the key of a `[target.'cfg(...)']` table, where Cargo never sets a feature.
     pub(super) fn evaluate_selector(&self, selector: &str) -> CfgDecision {
         let Some(predicate) = selector
             .strip_prefix("cfg(")
@@ -123,8 +131,18 @@ impl CfgContext {
         else {
             return CfgDecision::Unknown;
         };
-        syn::parse_str::<Meta>(predicate)
-            .map_or(CfgDecision::Unknown, |meta| self.evaluate_meta(&meta))
+        let without_features = Self {
+            active: self
+                .active
+                .iter()
+                .filter(|cfg| !cfg.starts_with("feature="))
+                .cloned()
+                .collect(),
+            ..*self
+        };
+        syn::parse_str::<Meta>(predicate).map_or(CfgDecision::Unknown, |meta| {
+            without_features.evaluate_meta(&meta)
+        })
     }
 
     fn evaluate_cfg_attr(&self, attribute: &Attribute) -> CfgDecision {
@@ -219,6 +237,12 @@ impl CfgContext {
     }
 }
 
+pub(super) fn has_cfg_attribute(attributes: &[Attribute]) -> bool {
+    attributes
+        .iter()
+        .any(|attribute| attribute.path().is_ident("cfg") || attribute.path().is_ident("cfg_attr"))
+}
+
 fn normalize_cfg(value: &str) -> String {
     value
         .chars()
@@ -280,7 +304,8 @@ mod tests {
 
         // Act
         let all_active = context.evaluate_selector("cfg(all(unix, target_os = \"linux\"))");
-        let any_active = context.evaluate_selector("cfg(any(windows, feature = \"cli\"))");
+        let any_active = context.evaluate_selector("cfg(any(windows, unix))");
+        let feature = context.evaluate_selector("cfg(feature = \"cli\")");
         let negated_active = context.evaluate_selector("cfg(not(unix))");
         let unknown_nested = context.evaluate_selector("cfg(all(unix, custom(value)))");
         let unsupported_shape = context.evaluate_selector("target_os = \"linux\"");
@@ -288,6 +313,7 @@ mod tests {
         // Assert
         assert_eq!(all_active, CfgDecision::Active);
         assert_eq!(any_active, CfgDecision::Active);
+        assert_eq!(feature, CfgDecision::Inactive);
         assert_eq!(negated_active, CfgDecision::Inactive);
         assert_eq!(unknown_nested, CfgDecision::Unknown);
         assert_eq!(unsupported_shape, CfgDecision::Unknown);

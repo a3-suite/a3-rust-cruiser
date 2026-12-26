@@ -3,6 +3,8 @@ use std::{
     collections::{BTreeMap, BTreeSet},
 };
 
+use super::pattern::matches_any;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AnalysisProfile {
     Compilation,
@@ -24,10 +26,22 @@ pub struct AnalysisContext {
     pub package: String,
     pub compilation_target: String,
     pub features: Vec<String>,
+    pub no_default_features: bool,
     pub cfg: Vec<String>,
     pub target_triple: String,
     pub include: Vec<String>,
     pub exclude: Vec<String>,
+}
+
+impl AnalysisContext {
+    pub(crate) fn excludes(&self, module_id: &str) -> bool {
+        matches_any(&self.exclude, module_id)
+    }
+
+    pub(crate) fn selects(&self, module_id: &str) -> bool {
+        (self.include.is_empty() || matches_any(&self.include, module_id))
+            && !self.excludes(module_id)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -52,14 +66,15 @@ pub struct ModuleDeclaration {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+// Declaration order is the canonical report order: ascending by `as_str`.
 pub enum DependencyKind {
     Import,
-    ReExport,
     PathReference,
+    ReExport,
 }
 
 impl DependencyKind {
-    pub const ALL: [Self; 3] = [Self::Import, Self::ReExport, Self::PathReference];
+    pub const ALL: [Self; 3] = [Self::Import, Self::PathReference, Self::ReExport];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -70,7 +85,7 @@ impl DependencyKind {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TargetScope {
     InternalModule,
     ExternalCrate,
@@ -86,13 +101,27 @@ pub struct Dependency {
     pub evidence: SourceEvidence,
 }
 
+impl Dependency {
+    pub(crate) fn canonical_cmp(&self, other: &Self) -> Ordering {
+        self.canonical_key().cmp(&other.canonical_key())
+    }
+
+    fn canonical_key(&self) -> (&str, &str, DependencyKind, &SourceEvidence) {
+        (&self.source, &self.target, self.kind, &self.evidence)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ObservedDependencyGraph {
     pub analysis_context: AnalysisContext,
+    /// The enabled features of the package, from the requested ones and the default.
+    pub effective_features: Vec<String>,
     pub modules: Vec<LogicalModule>,
     pub module_declarations: Vec<ModuleDeclaration>,
     pub dependencies: Vec<Dependency>,
     pub excluded_scopes: Vec<String>,
+    /// Every observed module, before include and exclude narrow `modules`.
+    pub observed_module_ids: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -449,12 +478,22 @@ pub struct PolicyEvaluation {
     pub cycle_handling: String,
 }
 
+// Field order is the canonical report order: rule ID (absent first), field, pattern.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct UnmatchedPattern {
+    /// Absent for the include and exclude options.
+    pub rule_id: Option<String>,
+    pub field: &'static str,
+    pub pattern: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidationResult {
     pub graph: ObservedDependencyGraph,
     pub violations: Vec<BoundaryViolation>,
     pub policy_evaluation: PolicyEvaluation,
     pub analysis_issues: Vec<AnalysisIssue>,
+    pub unmatched_patterns: Vec<UnmatchedPattern>,
     pub decision: ValidationDecision,
     pub normalized_sdd_coverage: Option<NormalizedSddCoverage>,
 }

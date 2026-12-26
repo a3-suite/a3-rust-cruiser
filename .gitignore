@@ -11,3 +11,5 @@ __pycache__/
 *.py[cod]
 # Runtime and audit logs are kept outside version control.
 /logs/
+# Local issues and other project data kept by a3-terminal.
+.a3-suite/

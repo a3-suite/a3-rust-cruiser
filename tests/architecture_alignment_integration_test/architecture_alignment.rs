@@ -7,7 +7,7 @@ use std::{
     process::{Command, Output},
 };
 
-use serde_yaml::Value as YamlValue;
+use serde_json::Value as YamlValue;
 
 const CLI_OPTION_VOCABULARY: &str =
     include_str!("../../sdd/dsl/specs/cli/cli-option-vocabulary.sdd.yml");
@@ -289,12 +289,12 @@ fn usage_line(help: &str) -> &str {
 }
 
 fn parse_yaml(source: &str) -> YamlValue {
-    serde_yaml::from_str(source).expect("SDD fixture should be valid YAML")
+    serde_saphyr::from_str(source).expect("SDD fixture should be valid YAML")
 }
 
 fn sequence<'a>(value: &'a YamlValue, key: &str) -> &'a [YamlValue] {
     value[key]
-        .as_sequence()
+        .as_array()
         .map(Vec::as_slice)
         .unwrap_or_else(|| panic!("{key} should be a YAML sequence"))
 }

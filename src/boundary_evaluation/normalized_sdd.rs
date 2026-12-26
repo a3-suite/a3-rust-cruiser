@@ -1,11 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::evaluation::{dependency_edges, shortest_cycles};
 use super::model::{
-    AnalysisContext, AnalysisIssue, AnalysisObservationOutcome, BoundaryRule, LogicalModule,
+    AnalysisIssue, AnalysisObservationOutcome, BoundaryRule, BoundaryViolation, LogicalModule,
     NormalizedSddCoverage, NormalizedSddPolicy, ObservedDependencyGraph, RuleKind,
-    ScopedComponentAttribution, Severity, TargetScope, UnresolvedModuleAttribution,
+    ScopedComponentAttribution, Severity, TargetScope, UnresolvedModuleAttribution, ViolationKind,
 };
-use super::pattern::matches_pattern;
 
 pub fn assess_normalized_sdd(
     issues: &mut Vec<AnalysisIssue>,
@@ -122,7 +122,7 @@ pub fn assess_normalized_sdd(
         })
         .filter_map(|issue| issue.observation.source_module.clone())
         .filter(|module_id| !observed_module_ids.contains(module_id.as_str()))
-        .filter(|module_id| is_selected(&graph.analysis_context, module_id))
+        .filter(|module_id| graph.analysis_context.selects(module_id))
         .collect::<BTreeSet<_>>();
     for module_id in unobserved_sources {
         let unresolved = UnresolvedModuleAttribution {
@@ -150,16 +150,46 @@ pub fn assess_normalized_sdd(
     (rules, coverage)
 }
 
-fn is_selected(context: &AnalysisContext, module_id: &str) -> bool {
-    (context.include.is_empty()
-        || context
-            .include
-            .iter()
-            .any(|pattern| matches_pattern(pattern, module_id)))
-        && !context
-            .exclude
-            .iter()
-            .any(|pattern| matches_pattern(pattern, module_id))
+pub const NORMALIZED_CYCLE_RULE_ID: &str = "sdd-v2-circular";
+
+/// Reports, for each dependency crossing a component boundary that closes a module cycle,
+/// the shortest such cycle.
+pub fn component_cycle_violations(
+    graph: &ObservedDependencyGraph,
+    model: &NormalizedSddPolicy,
+) -> Vec<BoundaryViolation> {
+    let components = graph
+        .modules
+        .iter()
+        .filter_map(|module| {
+            let attribution = resolve_module_attribution(module, &model.file_attributions).ok()?;
+            Some((
+                module.id.as_str(),
+                (attribution.canonical_scope, attribution.component_id),
+            ))
+        })
+        .collect::<BTreeMap<_, _>>();
+    let edges = dependency_edges(graph.dependencies.iter().filter(|dependency| {
+        dependency.target_scope == TargetScope::InternalModule
+            && components.contains_key(dependency.source.as_str())
+            && components.contains_key(dependency.target.as_str())
+    }));
+
+    shortest_cycles(&edges, |source, target| {
+        components[source] != components[target]
+    })
+    .into_iter()
+    .map(|(edge, cycle)| BoundaryViolation {
+        kind: ViolationKind::Circular,
+        rule_id: NORMALIZED_CYCLE_RULE_ID.to_owned(),
+        severity: Severity::Error,
+        source: edge.source.clone(),
+        target: edge.target.clone(),
+        dependency_kind: edge.kind,
+        evidence: edge.evidence.clone(),
+        cycle_path: Some(cycle),
+    })
+    .collect()
 }
 
 fn resolve_module_attribution(
@@ -369,11 +399,13 @@ mod tests {
                 package: "fixture".to_owned(),
                 compilation_target: "bin:fixture".to_owned(),
                 features: Vec::new(),
+                no_default_features: false,
                 cfg: Vec::new(),
                 target_triple: "x86_64-unknown-linux-gnu".to_owned(),
                 include: Vec::new(),
                 exclude: Vec::new(),
             },
+            effective_features: Vec::new(),
             modules: vec![
                 LogicalModule {
                     id: source.to_owned(),
@@ -398,6 +430,7 @@ mod tests {
                 },
             }],
             excluded_scopes: Vec::new(),
+            observed_module_ids: BTreeSet::new(),
         }
     }
 
